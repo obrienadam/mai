@@ -82,8 +82,8 @@ def format_welcome_message() -> str:
     return (
         "Hi everyone! I'm Mai — your Thai ⇄ English cultural translator.\n"
         "สวัสดีทุกคนค่ะ ใหม่ (Mai) พร้อมช่วยแปลและอธิบายวัฒนธรรมไทย ⇄ อังกฤษนะคะ\n\n"
-        "• @Mai <text> (or swipe-reply with @Mai) → Translate into English\n"
-        "• @ใหม่ <ข้อความ> (หรือกดตอบกลับด้วย @ใหม่) → แปลเป็นภาษาไทย\n"
+        "• @Mai <text> or @ใหม่ <ข้อความ> (or swipe-reply) → Auto-translate Thai ⇄ English\n"
+        "• @Mai to thai / @Mai to en → Force target language\n"
         "• @Mai explain / @ใหม่ อธิบาย → Explain cultural nuance & idioms\n"
         "• @Mai help / @ใหม่ ช่วย → Full command list"
     )
@@ -94,16 +94,18 @@ def format_help_message(output_lang: Literal["en", "th"]) -> str:
     if output_lang == "th":
         return (
             "สวัสดีค่ะ ใหม่ (Mai) พร้อมช่วยแปลและอธิบายวัฒนธรรมไทย ⇄ อังกฤษนะคะ\n\n"
-            "• @ใหม่ <ข้อความ> หรือตอบกลับข้อความด้วย @ใหม่ / @ใหม่ แปล — แปลเป็นภาษาไทยแบบเป็นธรรมชาติ\n"
-            "• @Mai <ข้อความ> หรือตอบกลับข้อความด้วย @Mai / @Mai translate — แปลเป็นภาษาอังกฤษพร้อมบริบท\n"
+            "• @ใหม่ <ข้อความ> หรือ @Mai <ข้อความ> (หรือกดตอบกลับ) — แปลอัตโนมัติ ไทย ⇄ อังกฤษ พร้อมหมายเหตุวัฒนธรรม\n"
+            "• @ใหม่ แปลเป็นไทย / @Mai to thai — ระบุให้แปลเป็นภาษาไทย\n"
+            "• @ใหม่ แปลเป็นอังกฤษ / @Mai to en — ระบุให้แปลเป็นภาษาอังกฤษ\n"
             "• @ใหม่ อธิบาย <สำนวน/ประโยค> (หรือกดตอบกลับ) — อธิบายความหมายแฝงเป็นภาษาไทย\n"
             "• @Mai explain <คำ/ประโยค> (หรือกดตอบกลับ) — อธิบายวัฒนธรรมและน้ำเสียงเป็นภาษาอังกฤษ\n"
             "• @ใหม่ ช่วย / @Mai help — แสดงคู่มือการใช้งานนี้"
         )
     return (
         "Hi! I'm Mai — your culturally aware Thai ⇄ English WhatsApp translator.\n\n"
-        "• @Mai <text> or reply to a message with @Mai / @Mai translate — Translate into English\n"
-        "• @ใหม่ <text> or reply to a message with @ใหม่ / @ใหม่ แปล — Translate into natural Thai\n"
+        "• @Mai <text> or @ใหม่ <text> (or swipe-reply) — Auto-translate Thai ⇄ English with cultural notes\n"
+        "• @Mai to thai <text> / @Mai translate to thai <text> — Force English → Thai\n"
+        "• @Mai to en <text> / @Mai translate to en <text> — Force Thai → English\n"
         "• @Mai explain [phrase] (or reply to a message) — Cultural nuance & slang coaching in English\n"
         "• @ใหม่ อธิบาย [phrase] (or reply to a message) — Cultural & idiom breakdown in Thai\n"
         "• @Mai help / @ใหม่ ช่วย — Show this command guide"
