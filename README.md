@@ -28,6 +28,7 @@ mai-translator/
 ├── Dockerfile
 ├── mai.service               # systemd unit for Python FastAPI backend
 ├── mai-bridge.service        # systemd unit for Node.js Baileys bridge
+├── LICENSE
 └── README.md
 ```
 
@@ -57,7 +58,7 @@ mai-translator/
 
 ### 2. Tello eSIM + Baileys WhatsApp Bridge
 
-1. Activate a real mobile number (for example, a **Tello \$5/month** custom eSIM with unlimited texts) on a secondary eSIM slot.
+1. Activate a real mobile number (for example, a **Tello $5/month** custom eSIM with unlimited texts) on a secondary eSIM slot.
 2. Install **WhatsApp Business** on your phone (runs alongside your personal WhatsApp) and register the Tello number.
 3. Start the Baileys bridge (requires Node.js 20+):
    ```bash
@@ -109,3 +110,7 @@ python3 -m unittest discover -s tests -v
    sudo systemctl enable --now mai mai-bridge
    sudo journalctl -u mai -u mai-bridge -f
    ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
