@@ -1,0 +1,33 @@
+# Systemd service unit for Mai WhatsApp Translation Proxy
+#
+# Customize User, Group, WorkingDirectory, ExecStart, and EnvironmentFile
+# to match your home server paths before installing to /etc/systemd/system/mai.service.
+
+[Unit]
+Description=Mai — Bi-Directional Thai/English WhatsApp Translation Proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mai
+Group=mai
+WorkingDirectory=/opt/mai-translator
+EnvironmentFile=/opt/mai-translator/.env
+ExecStart=/opt/mai-translator/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=5
+
+# Basic process hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/mai-translator
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mai-translator
+
+[Install]
+WantedBy=multi-user.target
