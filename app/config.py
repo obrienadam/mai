@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(..., min_length=1)
 
     # Optional runtime overrides
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     log_level: str = "INFO"
     host: str = "0.0.0.0"
     port: int = 8000

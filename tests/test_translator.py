@@ -49,9 +49,12 @@ class TranslatorTest(parameterized.TestCase):
 
         self.translator = MaiTranslator(api_key="test-key")
 
-    def test_default_model_is_gemini_3_8_flash(self) -> None:
-        self.assertEqual(self.translator._model, "gemini-3.8-flash")
-        self.mock_client_cls.assert_called_once_with(api_key="test-key")
+    def test_default_model_and_timeout(self) -> None:
+        self.assertEqual(self.translator._model, "gemini-3.5-flash-lite")
+        self.mock_client_cls.assert_called_once()
+        call_kwargs = self.mock_client_cls.call_args.kwargs
+        self.assertEqual(call_kwargs["api_key"], "test-key")
+        self.assertEqual(call_kwargs["http_options"].timeout, 15000)
 
     def test_prompts_are_not_hardcoded_to_specific_people(self) -> None:
         for prompt in (
@@ -105,7 +108,7 @@ class TranslatorTest(parameterized.TestCase):
         self.assertEqual(result.tone, expected_tone)
 
         call_kwargs = self.generate_content.await_args.kwargs
-        self.assertEqual(call_kwargs["model"], "gemini-3.8-flash")
+        self.assertEqual(call_kwargs["model"], "gemini-3.5-flash-lite")
         self.assertEqual(call_kwargs["contents"], input_text)
         config = call_kwargs["config"]
         self.assertEqual(config.system_instruction, expected_prompt)

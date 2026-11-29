@@ -26,7 +26,7 @@ class ConfigTest(absltest.TestCase):
             settings = Settings(_env_file=None)
 
         self.assertEqual(settings.gemini_api_key, "test-gemini-key")
-        self.assertEqual(settings.gemini_model, "gemini-3.8-flash")
+        self.assertEqual(settings.gemini_model, "gemini-3.5-flash-lite")
         self.assertEqual(settings.log_level, "INFO")
         self.assertEqual(settings.host, "0.0.0.0")
         self.assertEqual(settings.port, 8000)

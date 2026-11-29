@@ -1,6 +1,6 @@
 # Mai — Culturally Aware Thai ⇄ English WhatsApp Group Translator
 
-**Mai** is a real-time, culturally aware Thai ⇄ English WhatsApp translation and coaching assistant powered by Google's `gemini-3.8-flash` (`google-genai`), a Python FastAPI backend, and a lightweight Node.js `@whiskeysockets/baileys` WhatsApp Web bridge.
+**Mai** is a real-time, culturally aware Thai ⇄ English WhatsApp translation and coaching assistant powered by Google's `gemini-3.5-flash-lite` (`google-genai`), a Python FastAPI backend, and a lightweight Node.js `@whiskeysockets/baileys` WhatsApp Web bridge.
 
 It preserves Thai zero-pronouns (pro-drop), emotional tone particles (`นะ`, `จ้ะ`, `จ๋า`, `ค่ะ/ครับ`, `สิ`), and informal chat slang (`555`, `ได้`, `รักนะ`, `ไม่เป็นไร`, `เกรงใจ`), and works in **real WhatsApp group chats** with **swipe-to-reply quoting** and **automatic bilingual group welcome messages**.
 

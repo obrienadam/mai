@@ -19,7 +19,7 @@ class ApiTest(parameterized.TestCase):
         self.settings = Settings(
             _env_file=None,
             gemini_api_key="test-gemini-key",
-            gemini_model="gemini-3.8-flash",
+            gemini_model="gemini-3.5-flash-lite",
         )
         self.mock_translator = mock.MagicMock()
         self.mock_translator.translate = mock.AsyncMock()

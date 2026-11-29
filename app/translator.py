@@ -67,9 +67,17 @@ def _clean_optional_text(value: str | None) -> str | None:
 class MaiTranslator:
     """Async wrapper around ``google-genai`` for contextual translation and coaching."""
 
-    def __init__(self, api_key: str, model: str = "gemini-3.8-flash") -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gemini-3.5-flash-lite",
+        timeout_ms: int = 15000,
+    ) -> None:
         """Initialize the Gemini GenAI client and model configuration."""
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=timeout_ms),
+        )
         self._model = model
 
     async def translate(
