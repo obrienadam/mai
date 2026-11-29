@@ -317,6 +317,149 @@ class WebhookTest(parameterized.TestCase):
         self.assertEqual(valid.status_code, 200)
         self.mock_twilio_client.messages.create.assert_called_once()
 
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="webhook_help_english",
+            body="@Mai help",
+            expected_snippet="I'm Mai — your culturally aware",
+        ),
+        dict(
+            testcase_name="webhook_help_thai",
+            body="@ใหม่ ช่วย",
+            expected_snippet="สวัสดีค่ะ ใหม่ (Mai) พร้อมช่วยแปล",
+        ),
+    )
+    def test_webhook_help_commands(self, body: str, expected_snippet: str) -> None:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/webhook/whatsapp",
+                data={
+                    "From": "whatsapp:+15559990000",
+                    "To": "whatsapp:+14155238886",
+                    "Body": body,
+                },
+            )
+
+        self.assertEqual(resp.status_code, 200)
+        self.mock_translator.translate.assert_not_awaited()
+        self.mock_translator.explain.assert_not_awaited()
+        call_kwargs = self.mock_twilio_client.messages.create.call_args.kwargs
+        self.assertEqual(call_kwargs["to"], "whatsapp:+15559990000")
+        self.assertIn(expected_snippet, call_kwargs["body"])
+
+    def test_manual_console_html_page(self) -> None:
+        with TestClient(app) as client:
+            resp = client.get("/")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/html", resp.headers["content-type"])
+        self.assertIn("Mai — Manual Test Console", resp.text)
+        self.assertIn("/api/test", resp.text)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="api_test_th_to_en_with_note",
+            body="@Mai กินข้าวยัง",
+            translate_result=TranslationResult(
+                translated_text="Have you eaten yet?",
+                cultural_note="Common Thai expression of care.",
+                tone="caring",
+            ),
+            explain_reply=None,
+            expected_cmd="TRANSLATE",
+            expected_dir="TH_TO_EN",
+            expected_lang="en",
+            expected_reply="Have you eaten yet?\n💡 Note: Common Thai expression of care.",
+        ),
+        dict(
+            testcase_name="api_test_en_to_th",
+            body="@ใหม่ Where are you?",
+            translate_result=TranslationResult(
+                translated_text="ตัวเองอยู่ไหนแล้วครับ",
+                tone="warm",
+            ),
+            explain_reply=None,
+            expected_cmd="TRANSLATE",
+            expected_dir="EN_TO_TH",
+            expected_lang="th",
+            expected_reply="ตัวเองอยู่ไหนแล้วครับ",
+        ),
+        dict(
+            testcase_name="api_test_explain_en",
+            body="@Mai explain เกรงใจ",
+            translate_result=None,
+            explain_reply="English coaching explanation",
+            expected_cmd="EXPLAIN",
+            expected_dir=None,
+            expected_lang="en",
+            expected_reply="English coaching explanation",
+        ),
+        dict(
+            testcase_name="api_test_explain_th",
+            body="@ใหม่ อธิบาย rain check",
+            translate_result=None,
+            explain_reply="คำอธิบายภาษาไทย",
+            expected_cmd="EXPLAIN",
+            expected_dir=None,
+            expected_lang="th",
+            expected_reply="คำอธิบายภาษาไทย",
+        ),
+        dict(
+            testcase_name="api_test_help_en",
+            body="@Mai help",
+            translate_result=None,
+            explain_reply=None,
+            expected_cmd="HELP",
+            expected_dir=None,
+            expected_lang="en",
+            expected_reply=None,
+        ),
+        dict(
+            testcase_name="api_test_help_th",
+            body="@ใหม่ ช่วย",
+            translate_result=None,
+            explain_reply=None,
+            expected_cmd="HELP",
+            expected_dir=None,
+            expected_lang="th",
+            expected_reply=None,
+        ),
+    )
+    def test_manual_api_endpoint(
+        self,
+        body: str,
+        translate_result: TranslationResult | None,
+        explain_reply: str | None,
+        expected_cmd: str,
+        expected_dir: str | None,
+        expected_lang: str,
+        expected_reply: str | None,
+    ) -> None:
+        if translate_result is not None:
+            self.mock_translator.translate.return_value = translate_result
+        if explain_reply is not None:
+            self.mock_translator.explain.return_value = explain_reply
+
+        with TestClient(app) as client:
+            resp = client.post("/api/test", json={"body": body})
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["command"], expected_cmd)
+        self.assertEqual(data["direction"], expected_dir)
+        self.assertEqual(data["output_lang"], expected_lang)
+        if expected_reply is not None:
+            self.assertEqual(data["reply_text"], expected_reply)
+        else:
+            self.assertTrue(data["reply_text"])
+        self.mock_twilio_client.messages.create.assert_not_called()
+
+    def test_manual_api_rejects_blank_body(self) -> None:
+        with TestClient(app) as client:
+            resp = client.post("/api/test", json={"body": "   "})
+
+        self.assertEqual(resp.status_code, 400)
+
 
 if __name__ == "__main__":
     absltest.main()

@@ -11,10 +11,11 @@ from app.translator import TranslationDirection
 # marks sit inside Thai words and break ASCII word-boundary assumptions.
 HANDLE_RE = re.compile(r"^@(mai|ใหม่)(?:\s+(.*))?$", re.IGNORECASE | re.DOTALL)
 COMMAND_RE = re.compile(
-    r"^(explain|อธิบาย|translate|แปล)(?:\s+(.*))?$",
+    r"^(explain|อธิบาย|translate|แปล|help|ช่วยเหลือ|ช่วยด้วย|ช่วย|วิธีใช้)(?:\s+(.*))?$",
     re.IGNORECASE | re.DOTALL,
 )
 THAI_CHAR_RE = re.compile(r"[\u0E00-\u0E7F]")
+THAI_HELP_COMMANDS = frozenset({"ช่วย", "ช่วยเหลือ", "ช่วยด้วย", "วิธีใช้"})
 
 
 class CommandType(str, Enum):
@@ -22,6 +23,7 @@ class CommandType(str, Enum):
 
     TRANSLATE = "TRANSLATE"
     EXPLAIN = "EXPLAIN"
+    HELP = "HELP"
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,8 @@ def parse_incoming_message(body: str) -> ParsedMessage:
       - ``อธิบาย`` -> ``EXPLAIN`` in Thai
       - ``translate`` -> ``TRANSLATE`` Thai -> English
       - ``แปล`` -> ``TRANSLATE`` English -> Thai
+      - ``help`` -> ``HELP`` in English
+      - ``ช่วย`` / ``ช่วยเหลือ`` / ``ช่วยด้วย`` / ``วิธีใช้`` -> ``HELP`` in Thai
     - Handle without an explicit command routes by handle language:
       - ``@Mai <text>`` -> ``TRANSLATE`` Thai -> English
       - ``@ใหม่ <text>`` -> ``TRANSLATE`` English -> Thai
@@ -93,6 +97,22 @@ def parse_incoming_message(body: str) -> ParsedMessage:
                 return ParsedMessage(
                     command=CommandType.TRANSLATE,
                     direction=TranslationDirection.EN_TO_TH,
+                    output_lang="th",
+                    payload=payload,
+                    used_handle=used_handle,
+                )
+            if cmd_word == "help":
+                return ParsedMessage(
+                    command=CommandType.HELP,
+                    direction=None,
+                    output_lang="en",
+                    payload=payload,
+                    used_handle=used_handle,
+                )
+            if cmd_word in THAI_HELP_COMMANDS:
+                return ParsedMessage(
+                    command=CommandType.HELP,
+                    direction=None,
                     output_lang="th",
                     payload=payload,
                     used_handle=used_handle,

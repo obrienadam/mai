@@ -3,9 +3,12 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
+from pathlib import Path
 from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from twilio.base.exceptions import TwilioRestException
 from twilio.request_validator import RequestValidator
 from twilio.rest import Client as TwilioClient
@@ -17,6 +20,7 @@ from app.translator import MaiTranslator, TranslationDirection
 logger = logging.getLogger(__name__)
 
 EMPTY_TWIML_RESPONSE = '<?xml version="1.0" encoding="UTF-8"?><Response/>'
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 def _configure_logging(level_name: str) -> None:
@@ -130,102 +134,191 @@ async def send_whatsapp_message(
         logger.exception("Unexpected error sending WhatsApp message to %s.", to_number)
 
 
-async def _handle_explain_command(
-    translator: MaiTranslator,
-    twilio_client: TwilioClient,
-    settings: Settings,
-    sender: str,
-    sender_lang: Literal["en", "th"],
-    query: str,
-) -> None:
-    """Process ``@Mai explain`` / ``@Mai อธิบาย`` and reply directly to sender."""
-    if not query:
-        hint = (
+class TestMessageRequest(BaseModel):
+    """Inbound payload for the manual web testing API."""
+
+    body: str
+
+
+class TestMessageResponse(BaseModel):
+    """Processed reply and routing metadata returned to the manual test console."""
+
+    reply_text: str
+    command: CommandType
+    direction: TranslationDirection | None = None
+    output_lang: Literal["en", "th"]
+    payload: str
+    used_handle: str | None = None
+    cultural_note: str | None = None
+    tone: str | None = None
+    is_fallback: bool = False
+
+
+def format_help_message(output_lang: Literal["en", "th"]) -> str:
+    """Return a WhatsApp-friendly command reference in English or Thai."""
+    if output_lang == "th":
+        return (
+            "สวัสดีค่ะ ใหม่ (Mai) พร้อมช่วยแปลและอธิบายวัฒนธรรมไทย ⇄ อังกฤษนะคะ\n\n"
+            "• @ใหม่ <ข้อความ> หรือ @ใหม่ แปล <ข้อความ> — แปลเป็นภาษาไทยแบบอบอุ่นเป็นธรรมชาติ\n"
+            "• @Mai <ข้อความ> หรือ @Mai translate <ข้อความ> — แปลเป็นภาษาอังกฤษพร้อมบริบท\n"
+            "• @ใหม่ อธิบาย <สำนวน/ประโยค> — อธิบายความหมายแฝงหรือสำนวนเป็นภาษาไทย\n"
+            "• @Mai explain <คำ/ประโยค> — อธิบายวัฒนธรรมและน้ำเสียงเป็นภาษาอังกฤษ\n"
+            "• @ใหม่ ช่วย / @Mai help — แสดงคู่มือการใช้งานนี้"
+        )
+    return (
+        "Hi! I'm Mai — your culturally aware Thai ⇄ English WhatsApp translator.\n\n"
+        "• @Mai <text> or @Mai translate <text> — Translate into natural English\n"
+        "• @ใหม่ <text> or @ใหม่ แปล <text> — Translate into warm, natural Thai\n"
+        "• @Mai explain <phrase> — Cultural nuance & slang coaching in English\n"
+        "• @ใหม่ อธิบาย <phrase> — Cultural & idiom breakdown in Thai\n"
+        "• @Mai help / @ใหม่ ช่วย — Show this command guide"
+    )
+
+
+def _explain_hint(output_lang: Literal["en", "th"]) -> str:
+    """Return a usage hint when ``explain`` / ``อธิบาย`` has no payload."""
+    if output_lang == "th":
+        return (
             "กรุณาพิมพ์ข้อความหรือสำนวนที่อยากให้ช่วยอธิบายหลังคำสั่งนะคะ เช่น:\n"
             "@Mai อธิบาย rain check"
-            if sender_lang == "th"
-            else (
-                "Please include the phrase or message you'd like explained, e.g.:\n"
-                "@Mai explain กินข้าวยัง"
-            )
         )
-        await send_whatsapp_message(
-            twilio_client=twilio_client,
-            from_number=settings.twilio_whatsapp_number,
-            to_number=sender,
-            body=hint,
-        )
-        return
-
-    explanation = await translator.explain(query, sender_lang)
-    await send_whatsapp_message(
-        twilio_client=twilio_client,
-        from_number=settings.twilio_whatsapp_number,
-        to_number=sender,
-        body=explanation,
+    return (
+        "Please include the phrase or message you'd like explained, e.g.:\n"
+        "@Mai explain กินข้าวยัง"
     )
 
 
-async def _handle_empty_translate_hint(
-    twilio_client: TwilioClient,
-    settings: Settings,
-    sender: str,
-    output_lang: Literal["en", "th"],
-) -> None:
-    """Reply with a concise usage hint when a translation handle has no text."""
-    hint = (
-        "กรุณาพิมพ์ข้อความที่ต้องการแปลหลังคำสั่งนะคะ เช่น:\n"
-        "@ใหม่ How are you?\n"
-        "@ใหม่ แปล Where are you?"
-        if output_lang == "th"
-        else (
-            "Please include the text you'd like me to translate, e.g.:\n"
-            "@Mai กินข้าวยัง\n"
-            "@Mai translate คิดถึงมาก"
+def _translate_hint(output_lang: Literal["en", "th"]) -> str:
+    """Return a usage hint when a translation handle/command has no payload."""
+    if output_lang == "th":
+        return (
+            "กรุณาพิมพ์ข้อความที่ต้องการแปลหลังคำสั่งนะคะ เช่น:\n"
+            "@ใหม่ How are you?\n"
+            "@ใหม่ แปล Where are you?"
         )
-    )
-    await send_whatsapp_message(
-        twilio_client=twilio_client,
-        from_number=settings.twilio_whatsapp_number,
-        to_number=sender,
-        body=hint,
+    return (
+        "Please include the text you'd like me to translate, e.g.:\n"
+        "@Mai กินข้าวยัง\n"
+        "@Mai translate คิดถึงมาก"
     )
 
 
-async def _handle_standard_translation(
-    translator: MaiTranslator,
-    twilio_client: TwilioClient,
-    settings: Settings,
+async def process_message_text(
     body: str,
-    direction: TranslationDirection,
-    recipient: str,
-) -> None:
-    """Translate a message and reply to the requester."""
-    result = await translator.translate(body, direction)
+    translator: MaiTranslator,
+) -> TestMessageResponse:
+    """Run Mai's parser and translation/explanation pipeline on raw text."""
+    parsed = parse_incoming_message(body)
+
+    if parsed.command == CommandType.HELP:
+        return TestMessageResponse(
+            reply_text=format_help_message(parsed.output_lang),
+            command=parsed.command,
+            direction=None,
+            output_lang=parsed.output_lang,
+            payload=parsed.payload,
+            used_handle=parsed.used_handle,
+        )
+
+    if parsed.command == CommandType.EXPLAIN:
+        if not parsed.payload:
+            return TestMessageResponse(
+                reply_text=_explain_hint(parsed.output_lang),
+                command=parsed.command,
+                direction=None,
+                output_lang=parsed.output_lang,
+                payload=parsed.payload,
+                used_handle=parsed.used_handle,
+            )
+        explanation = await translator.explain(parsed.payload, parsed.output_lang)
+        return TestMessageResponse(
+            reply_text=explanation,
+            command=parsed.command,
+            direction=None,
+            output_lang=parsed.output_lang,
+            payload=parsed.payload,
+            used_handle=parsed.used_handle,
+        )
+
+    if not parsed.payload:
+        return TestMessageResponse(
+            reply_text=_translate_hint(parsed.output_lang),
+            command=parsed.command,
+            direction=parsed.direction,
+            output_lang=parsed.output_lang,
+            payload=parsed.payload,
+            used_handle=parsed.used_handle,
+        )
+
+    assert parsed.direction is not None
+    result = await translator.translate(parsed.payload, parsed.direction)
     outbound_text = result.translated_text
 
     if result.is_fallback:
         fallback_note = (
             "\n⚠️ Translation temporarily unavailable — original message shown above."
-            if direction == TranslationDirection.TH_TO_EN
+            if parsed.direction == TranslationDirection.TH_TO_EN
             else "\n⚠️ ระบบแปลภาษาขัดข้องชั่วคราว — แสดงข้อความต้นฉบับด้านบนนะคะ"
         )
         outbound_text = f"{outbound_text}{fallback_note}"
-    elif direction == TranslationDirection.TH_TO_EN and result.cultural_note:
+    elif parsed.direction == TranslationDirection.TH_TO_EN and result.cultural_note:
         outbound_text = f"{outbound_text}\n💡 Note: {result.cultural_note}"
 
+    return TestMessageResponse(
+        reply_text=outbound_text,
+        command=parsed.command,
+        direction=parsed.direction,
+        output_lang=parsed.output_lang,
+        payload=parsed.payload,
+        used_handle=parsed.used_handle,
+        cultural_note=result.cultural_note,
+        tone=result.tone,
+        is_fallback=result.is_fallback,
+    )
+
+
+async def _process_and_reply(
+    translator: MaiTranslator,
+    twilio_client: TwilioClient,
+    settings: Settings,
+    sender: str,
+    body: str,
+) -> None:
+    """Process an inbound message and send the reply back via Twilio."""
+    processed = await process_message_text(body, translator)
     await send_whatsapp_message(
         twilio_client=twilio_client,
         from_number=settings.twilio_whatsapp_number,
-        to_number=recipient,
-        body=outbound_text,
+        to_number=sender,
+        body=processed.reply_text,
     )
+
+
+@app.get("/")
+async def test_console() -> FileResponse:
+    """Serve the self-contained manual testing web UI."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:
     """Liveness probe endpoint."""
     return {"status": "ok", "service": "mai-translator"}
+
+
+@app.post("/api/test", response_model=TestMessageResponse)
+async def manual_test_message(
+    payload: TestMessageRequest,
+    request: Request,
+) -> TestMessageResponse:
+    """Run the Mai parser and translation/explain pipeline directly for testing."""
+    if not payload.body.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Message body must not be empty.",
+        )
+    translator: MaiTranslator = request.app.state.translator
+    return await process_message_text(payload.body, translator)
 
 
 @app.post("/webhook/whatsapp")
@@ -263,55 +356,13 @@ async def whatsapp_webhook(
         )
         return _twiml_ok()
 
-    parsed = parse_incoming_message(body)
-
-    if parsed.command == CommandType.EXPLAIN:
-        logger.info(
-            "Queued explain command from %s (output_lang=%s, handle=%s).",
-            sender,
-            parsed.output_lang,
-            parsed.used_handle,
-        )
-        background_tasks.add_task(
-            _handle_explain_command,
-            translator,
-            twilio_client,
-            settings,
-            sender,
-            parsed.output_lang,
-            parsed.payload,
-        )
-        return _twiml_ok()
-
-    if not parsed.payload:
-        logger.info(
-            "Queued empty-payload usage hint for %s (output_lang=%s).",
-            sender,
-            parsed.output_lang,
-        )
-        background_tasks.add_task(
-            _handle_empty_translate_hint,
-            twilio_client,
-            settings,
-            sender,
-            parsed.output_lang,
-        )
-        return _twiml_ok()
-
-    assert parsed.direction is not None
-    logger.info(
-        "Queued %s translation for %s (handle=%s).",
-        parsed.direction.value,
-        sender,
-        parsed.used_handle,
-    )
+    logger.info("Queued WhatsApp message processing for %s.", sender)
     background_tasks.add_task(
-        _handle_standard_translation,
+        _process_and_reply,
         translator,
         twilio_client,
         settings,
-        parsed.payload,
-        parsed.direction,
         sender,
+        body,
     )
     return _twiml_ok()

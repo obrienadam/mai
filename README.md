@@ -12,7 +12,9 @@ mai-translator/
 │   ├── main.py               # FastAPI entry point & /webhook/whatsapp router
 │   ├── parser.py             # @Mai / @ใหม่ handle & command language router
 │   ├── translator.py         # Gemini Flash translation & explanation engine
-│   └── prompts.py            # Cultural system instructions & linguistic rules
+│   ├── prompts.py            # Cultural system instructions & linguistic rules
+│   └── static/
+│       └── index.html        # Self-contained manual testing web UI
 ├── tests/                    # Google absltest unit test suite
 │   ├── __init__.py
 │   ├── test_config.py
@@ -46,7 +48,7 @@ mai-translator/
    ```bash
    uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
-   Verify the service is healthy at `http://localhost:8000/health`.
+   Verify the service is healthy at `http://localhost:8000/health`, or open the built-in manual test console at `http://localhost:8000/` (`POST /api/test`) to test translations and commands interactively in the browser without Twilio.
 
 ## Exposing the Webhook (Tunneling + Twilio Sandbox)
 
@@ -89,6 +91,9 @@ Routing and output language are determined dynamically from the command or handl
 - **Cultural Coaching (`explain` / `อธิบาย`):**
   - `@Mai explain <text>` or `@ใหม่ explain <text>` → cultural & linguistic explanation in **English**.
   - `@Mai อธิบาย <text>` or `@ใหม่ อธิบาย <text>` → cultural & linguistic explanation in **Thai**.
+- **Command Reference (`help` / Thai equivalents):**
+  - `@Mai help` or `@ใหม่ help` → shows the command reference in **English**.
+  - `@ใหม่ ช่วย` / `@ใหม่ ช่วยเหลือ` / `@ใหม่ ช่วยด้วย` / `@ใหม่ วิธีใช้` (also works with `@Mai`) → shows the command reference in **Thai**.
 
 ## Running Unit Tests
 
