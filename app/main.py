@@ -261,8 +261,13 @@ async def process_message_text(
             else "\n⚠️ ระบบแปลภาษาขัดข้องชั่วคราว — แสดงข้อความต้นฉบับด้านบนนะคะ"
         )
         outbound_text = f"{outbound_text}{fallback_note}"
-    elif parsed.direction == TranslationDirection.TH_TO_EN and result.cultural_note:
-        outbound_text = f"{outbound_text}\n💡 Note: {result.cultural_note}"
+    elif result.cultural_note:
+        note_prefix = (
+            "💡 Note:"
+            if parsed.direction == TranslationDirection.TH_TO_EN
+            else "💡 หมายเหตุ:"
+        )
+        outbound_text = f"{outbound_text}\n{note_prefix} {result.cultural_note}"
 
     return TestMessageResponse(
         reply_text=outbound_text,

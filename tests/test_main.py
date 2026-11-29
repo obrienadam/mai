@@ -74,16 +74,19 @@ class WebhookTest(parameterized.TestCase):
             expected_outbound="Have you eaten yet?\n💡 Note: Thai expression of affection.",
         ),
         dict(
-            testcase_name="thai_handle_en_to_th_omits_cultural_note",
+            testcase_name="thai_handle_en_to_th_with_thai_cultural_note",
             sender="whatsapp:+66812345678",
-            body="@ใหม่ Where are you?",
+            body="@ใหม่ Can I take a rain check?",
             expected_dir=TranslationDirection.EN_TO_TH,
-            expected_payload="Where are you?",
+            expected_payload="Can I take a rain check?",
             result=TranslationResult(
-                translated_text="ตัวเองอยู่ไหนแล้วครับ",
-                cultural_note="Should not appear on EN->TH output",
+                translated_text="ขอเลื่อนไปเป็นโอกาสหน้าก่อนได้ไหมนะ",
+                cultural_note="สำนวนนี้แปลว่าขอเลื่อนไปครั้งหน้าแบบสุภาพค่ะ",
             ),
-            expected_outbound="ตัวเองอยู่ไหนแล้วครับ",
+            expected_outbound=(
+                "ขอเลื่อนไปเป็นโอกาสหน้าก่อนได้ไหมนะ\n"
+                "💡 หมายเหตุ: สำนวนนี้แปลว่าขอเลื่อนไปครั้งหน้าแบบสุภาพค่ะ"
+            ),
         ),
         dict(
             testcase_name="thai_handle_explicit_translate_to_en",
