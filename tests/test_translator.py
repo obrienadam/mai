@@ -53,6 +53,16 @@ class TranslatorTest(parameterized.TestCase):
         self.assertEqual(self.translator._model, "gemini-3.8-flash")
         self.mock_client_cls.assert_called_once_with(api_key="test-key")
 
+    def test_prompts_are_not_hardcoded_to_specific_people(self) -> None:
+        for prompt in (
+            TH_TO_EN_SYSTEM_PROMPT,
+            EN_TO_TH_SYSTEM_PROMPT,
+            EXPLAIN_SYSTEM_PROMPT_EN,
+            EXPLAIN_SYSTEM_PROMPT_TH,
+        ):
+            self.assertNotIn("Adam", prompt)
+            self.assertNotIn("อดัม", prompt)
+
     @parameterized.named_parameters(
         dict(
             testcase_name="th_to_en_with_cultural_note",
