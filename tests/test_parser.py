@@ -301,11 +301,117 @@ class ParserTest(parameterized.TestCase):
         expected_handle: str | None,
     ) -> None:
         parsed = parse_incoming_message(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
         self.assertEqual(parsed.command, expected_cmd)
         self.assertEqual(parsed.direction, expected_dir)
         self.assertEqual(parsed.output_lang, expected_lang)
         self.assertEqual(parsed.payload, expected_payload)
         self.assertEqual(parsed.used_handle, expected_handle)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="quoted_explain_en",
+            body="@Mai explain",
+            quoted_text="  กินข้าวยัง  ",
+            expected_cmd=CommandType.EXPLAIN,
+            expected_dir=None,
+            expected_lang="en",
+            expected_payload="กินข้าวยัง",
+        ),
+        dict(
+            testcase_name="quoted_explain_th",
+            body="@ใหม่ อธิบาย",
+            quoted_text="Can I take a rain check?",
+            expected_cmd=CommandType.EXPLAIN,
+            expected_dir=None,
+            expected_lang="th",
+            expected_payload="Can I take a rain check?",
+        ),
+        dict(
+            testcase_name="quoted_direct_mai_handle",
+            body="@Mai",
+            quoted_text="ถึงบ้านแล้วนะ",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_lang="en",
+            expected_payload="ถึงบ้านแล้วนะ",
+        ),
+        dict(
+            testcase_name="quoted_direct_thai_handle",
+            body="@ใหม่",
+            quoted_text="Did you get home safely?",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.EN_TO_TH,
+            expected_lang="th",
+            expected_payload="Did you get home safely?",
+        ),
+        dict(
+            testcase_name="quoted_explicit_translate_cmd",
+            body="@ใหม่ translate",
+            quoted_text="ไม่เป็นไรนะ",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_lang="en",
+            expected_payload="ไม่เป็นไรนะ",
+        ),
+        dict(
+            testcase_name="inline_text_takes_precedence_over_quote",
+            body="@Mai explain เกรงใจ",
+            quoted_text="ignored quote",
+            expected_cmd=CommandType.EXPLAIN,
+            expected_dir=None,
+            expected_lang="en",
+            expected_payload="เกรงใจ",
+        ),
+    )
+    def test_parse_quoted_reply_fallback_and_precedence(
+        self,
+        body: str,
+        quoted_text: str,
+        expected_cmd: CommandType,
+        expected_dir: TranslationDirection | None,
+        expected_lang: str,
+        expected_payload: str,
+    ) -> None:
+        parsed = parse_incoming_message(body, quoted_text=quoted_text)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, expected_cmd)
+        self.assertEqual(parsed.direction, expected_dir)
+        self.assertEqual(parsed.output_lang, expected_lang)
+        self.assertEqual(parsed.payload, expected_payload)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="group_ignores_bare_english",
+            body="Hey what are we having for dinner?",
+            expected_ignored=True,
+        ),
+        dict(
+            testcase_name="group_ignores_bare_thai",
+            body="วันนี้อากาศดีจัง",
+            expected_ignored=True,
+        ),
+        dict(
+            testcase_name="group_processes_mai_handle",
+            body="@Mai วันนี้อากาศดีจัง",
+            expected_ignored=False,
+        ),
+        dict(
+            testcase_name="group_processes_thai_handle",
+            body="@ใหม่ Good morning!",
+            expected_ignored=False,
+        ),
+    )
+    def test_group_mode_require_handle(
+        self, body: str, expected_ignored: bool
+    ) -> None:
+        parsed = parse_incoming_message(body, require_handle=True)
+        if expected_ignored:
+            self.assertIsNone(parsed)
+        else:
+            self.assertIsNotNone(parsed)
 
 
 if __name__ == "__main__":

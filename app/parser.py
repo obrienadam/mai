@@ -37,10 +37,23 @@ class ParsedMessage:
     used_handle: str | None = None
 
 
-def parse_incoming_message(body: str) -> ParsedMessage:
-    """Parse ``@Mai`` / ``@ใหม่`` handles and commands into a routing decision.
+def _resolve_payload(inline_text: str, quoted_text: str | None) -> str:
+    """Prefer inline text when present; otherwise fall back to quoted message text."""
+    if inline_text:
+        return inline_text
+    return (quoted_text or "").strip()
+
+
+def parse_incoming_message(
+    body: str,
+    quoted_text: str | None = None,
+    require_handle: bool = False,
+) -> ParsedMessage | None:
+    """Parse ``@Mai`` / ``@ใหม่`` handles, commands, and quoted replies.
 
     Routing rules:
+    - When ``require_handle=True`` (group chat mode), messages without a leading
+      ``@Mai`` or ``@ใหม่`` handle return ``None`` so normal group chatter is ignored.
     - Explicit commands determine the output language regardless of handle:
       - ``explain`` -> ``EXPLAIN`` in English
       - ``อธิบาย`` -> ``EXPLAIN`` in Thai
@@ -51,7 +64,9 @@ def parse_incoming_message(body: str) -> ParsedMessage:
     - Handle without an explicit command routes by handle language:
       - ``@Mai <text>`` -> ``TRANSLATE`` Thai -> English
       - ``@ใหม่ <text>`` -> ``TRANSLATE`` English -> Thai
-    - Bare message without a handle auto-detects script:
+    - If a handle or ``translate``/``explain`` command has no inline text,
+      ``quoted_text`` (from a WhatsApp swipe-to-reply) is used as the payload.
+    - Bare message without a handle (1:1 or test mode) auto-detects script:
       - Contains Thai characters -> ``TRANSLATE`` Thai -> English
       - Otherwise -> ``TRANSLATE`` English -> Thai
     """
@@ -67,14 +82,14 @@ def parse_incoming_message(body: str) -> ParsedMessage:
         cmd_match = COMMAND_RE.match(remainder)
         if cmd_match:
             cmd_word = cmd_match.group(1).lower()
-            payload = (cmd_match.group(2) or "").strip()
+            inline_payload = (cmd_match.group(2) or "").strip()
 
             if cmd_word == "explain":
                 return ParsedMessage(
                     command=CommandType.EXPLAIN,
                     direction=None,
                     output_lang="en",
-                    payload=payload,
+                    payload=_resolve_payload(inline_payload, quoted_text),
                     used_handle=used_handle,
                 )
             if cmd_word == "อธิบาย":
@@ -82,7 +97,7 @@ def parse_incoming_message(body: str) -> ParsedMessage:
                     command=CommandType.EXPLAIN,
                     direction=None,
                     output_lang="th",
-                    payload=payload,
+                    payload=_resolve_payload(inline_payload, quoted_text),
                     used_handle=used_handle,
                 )
             if cmd_word == "translate":
@@ -90,7 +105,7 @@ def parse_incoming_message(body: str) -> ParsedMessage:
                     command=CommandType.TRANSLATE,
                     direction=TranslationDirection.TH_TO_EN,
                     output_lang="en",
-                    payload=payload,
+                    payload=_resolve_payload(inline_payload, quoted_text),
                     used_handle=used_handle,
                 )
             if cmd_word == "แปล":
@@ -98,7 +113,7 @@ def parse_incoming_message(body: str) -> ParsedMessage:
                     command=CommandType.TRANSLATE,
                     direction=TranslationDirection.EN_TO_TH,
                     output_lang="th",
-                    payload=payload,
+                    payload=_resolve_payload(inline_payload, quoted_text),
                     used_handle=used_handle,
                 )
             if cmd_word == "help":
@@ -106,7 +121,7 @@ def parse_incoming_message(body: str) -> ParsedMessage:
                     command=CommandType.HELP,
                     direction=None,
                     output_lang="en",
-                    payload=payload,
+                    payload=inline_payload,
                     used_handle=used_handle,
                 )
             if cmd_word in THAI_HELP_COMMANDS:
@@ -114,7 +129,7 @@ def parse_incoming_message(body: str) -> ParsedMessage:
                     command=CommandType.HELP,
                     direction=None,
                     output_lang="th",
-                    payload=payload,
+                    payload=inline_payload,
                     used_handle=used_handle,
                 )
 
@@ -127,9 +142,12 @@ def parse_incoming_message(body: str) -> ParsedMessage:
             command=CommandType.TRANSLATE,
             direction=default_direction,
             output_lang=handle_lang,
-            payload=remainder,
+            payload=_resolve_payload(remainder, quoted_text),
             used_handle=used_handle,
         )
+
+    if require_handle:
+        return None
 
     if THAI_CHAR_RE.search(text):
         return ParsedMessage(

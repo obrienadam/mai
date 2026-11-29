@@ -35,3 +35,8 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Node.js / Baileys WhatsApp bridge
+bridge/node_modules/
+bridge/dist/
+bridge/auth_info/

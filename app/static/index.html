@@ -38,7 +38,7 @@
 
     .app-shell {
       width: 100%;
-      max-width: 820px;
+      max-width: 840px;
       height: calc(100vh - 32px);
       background: var(--panel);
       border: 1px solid var(--border);
@@ -142,6 +142,47 @@
       background: #27353d;
     }
 
+    .context-bar {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #101a20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .quoted-input {
+      flex: 1;
+      min-width: 220px;
+      background: #1f2c33;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 0.84rem;
+      outline: none;
+    }
+
+    .quoted-input:focus {
+      border-color: var(--accent);
+    }
+
+    .group-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.83rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .group-toggle input {
+      accent-color: var(--accent);
+    }
+
     .transcript {
       flex: 1;
       overflow-y: auto;
@@ -156,7 +197,7 @@
     .empty-state {
       margin: auto;
       text-align: center;
-      max-width: 440px;
+      max-width: 460px;
       color: var(--muted);
       font-size: 0.9rem;
       line-height: 1.5;
@@ -176,6 +217,22 @@
     .msg-row.mai {
       align-self: flex-start;
       align-items: flex-start;
+    }
+
+    .msg-row.system {
+      align-self: center;
+      align-items: center;
+      max-width: 90%;
+    }
+
+    .quoted-preview {
+      font-size: 0.78rem;
+      color: #c2d4cf;
+      background: rgba(0, 0, 0, 0.25);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-bottom: 6px;
     }
 
     .bubble {
@@ -201,6 +258,15 @@
     .msg-row.mai.error .bubble {
       border-color: rgba(241, 92, 109, 0.55);
       color: #ffd5da;
+    }
+
+    .system-notice {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--badge-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
     }
 
     .meta-badges {
@@ -281,7 +347,7 @@
     <header>
       <div class="title-group">
         <h1>Mai — Manual Test Console</h1>
-        <p>Test Thai ⇄ English routing, cultural notes, @Mai explain, and @Mai help locally</p>
+        <p>Test Thai ⇄ English routing, swipe-to-reply quotes, group mode, @Mai explain, and @Mai help</p>
       </div>
       <div id="health-pill" class="health-pill" aria-live="polite">
         <span class="health-dot"></span>
@@ -294,15 +360,29 @@
       <button type="button" class="quick-btn" data-msg="@Mai กินข้าวยัง">@Mai กินข้าวยัง</button>
       <button type="button" class="quick-btn" data-msg="@Mai 555">@Mai 555</button>
       <button type="button" class="quick-btn" data-msg="@ใหม่ Where are you?">@ใหม่ Where are you?</button>
-      <button type="button" class="quick-btn" data-msg="@Mai explain เกรงใจ">@Mai explain เกรงใจ</button>
+      <button type="button" class="quick-btn" data-msg="@Mai explain" data-quote="กินข้าวยัง">Reply-quote: @Mai explain (กินข้าวยัง)</button>
       <button type="button" class="quick-btn" data-msg="@ใหม่ อธิบาย rain check">@ใหม่ อธิบาย rain check</button>
       <button type="button" class="quick-btn" data-msg="@Mai help">@Mai help</button>
       <button type="button" class="quick-btn" data-msg="@ใหม่ ช่วย">@ใหม่ ช่วย</button>
     </section>
 
+    <section class="context-bar" aria-label="Reply context options">
+      <input
+        id="quoted-input"
+        class="quoted-input"
+        type="text"
+        placeholder="Optional quoted message (simulates WhatsApp swipe-to-reply)…"
+        aria-label="Quoted message"
+      />
+      <label class="group-toggle">
+        <input id="group-toggle" type="checkbox" />
+        Group chat mode (require @Mai / @ใหม่)
+      </label>
+    </section>
+
     <section id="transcript" class="transcript" aria-live="polite">
       <div id="empty-state" class="empty-state">
-        Send a message below or click a quick-test button above to verify Mai's parser, cultural rules, and Gemini responses without going through Twilio.
+        Send a message below or click a quick-test button above to verify Mai's parser, swipe-to-reply handling, cultural notes, and Gemini responses locally.
       </div>
     </section>
 
@@ -324,6 +404,8 @@
     const emptyState = document.getElementById("empty-state");
     const form = document.getElementById("composer");
     const input = document.getElementById("message-input");
+    const quotedInput = document.getElementById("quoted-input");
+    const groupToggle = document.getElementById("group-toggle");
     const sendBtn = document.getElementById("send-btn");
 
     async function refreshHealth() {
@@ -341,7 +423,21 @@
       }
     }
 
-    function appendMessage(role, text, meta = null, isError = false) {
+    function appendSystemNotice(text) {
+      if (emptyState && emptyState.parentElement === transcript) {
+        emptyState.remove();
+      }
+      const row = document.createElement("div");
+      row.className = "msg-row system";
+      const notice = document.createElement("div");
+      notice.className = "system-notice";
+      notice.textContent = text;
+      row.appendChild(notice);
+      transcript.appendChild(row);
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    function appendMessage(role, text, meta = null, isError = false, quotedText = "") {
       if (emptyState && emptyState.parentElement === transcript) {
         emptyState.remove();
       }
@@ -351,7 +447,16 @@
 
       const bubble = document.createElement("div");
       bubble.className = "bubble";
-      bubble.textContent = text;
+
+      if (role === "user" && quotedText) {
+        const quotedDiv = document.createElement("div");
+        quotedDiv.className = "quoted-preview";
+        quotedDiv.textContent = `Replying to: ${quotedText}`;
+        bubble.appendChild(quotedDiv);
+      }
+
+      const textNode = document.createTextNode(text);
+      bubble.appendChild(textNode);
       row.appendChild(bubble);
 
       if (meta) {
@@ -379,20 +484,30 @@
       transcript.scrollTop = transcript.scrollHeight;
     }
 
-    async function sendTestMessage(rawText) {
+    async function sendTestMessage(rawText, overrideQuote = null) {
       const text = rawText.trim();
       if (!text) return;
 
-      appendMessage("user", text);
+      const quotedText = (overrideQuote !== null ? overrideQuote : quotedInput.value).trim();
+      const isGroup = groupToggle.checked;
+
+      appendMessage("user", text, null, false, quotedText);
       input.value = "";
       input.style.height = "auto";
+      if (overrideQuote === null) {
+        quotedInput.value = "";
+      }
       sendBtn.disabled = true;
 
       try {
         const res = await fetch("/api/test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ body: text }),
+          body: JSON.stringify({
+            body: text,
+            quoted_text: quotedText || null,
+            is_group: isGroup,
+          }),
         });
 
         const data = await res.json();
@@ -400,7 +515,11 @@
           throw new Error(data.detail || `Request failed with status ${res.status}`);
         }
 
-        appendMessage("mai", data.reply_text, data, false);
+        if (!data.should_reply) {
+          appendSystemNotice("(Ignored — not mentioned in group chat)");
+        } else {
+          appendMessage("mai", data.reply_text || "", data, false);
+        }
       } catch (err) {
         appendMessage("mai", `Error: ${err.message}`, null, true);
       } finally {
@@ -429,7 +548,11 @@
     for (const btn of document.querySelectorAll(".quick-btn")) {
       btn.addEventListener("click", () => {
         const msg = btn.getAttribute("data-msg") || "";
-        sendTestMessage(msg);
+        const quote = btn.getAttribute("data-quote");
+        if (quote !== null) {
+          quotedInput.value = quote;
+        }
+        sendTestMessage(msg, quote);
       });
     }
 
