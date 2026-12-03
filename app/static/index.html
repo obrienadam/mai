@@ -2,23 +2,44 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mai — Manual Test Console</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Mai — Cultural and Contextually Aware Translator</title>
+  <link rel="icon" type="image/svg+xml" href="/static/mai-icon.svg" />
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #0b141a;
-      --panel: #111b21;
-      --panel-alt: #202c33;
-      --border: #2a3942;
-      --text: #e9edef;
-      --muted: #8696a0;
-      --user-bubble: #005c4b;
-      --mai-bubble: #202c33;
-      --accent: #00a884;
-      --accent-hover: #06cf9c;
-      --danger: #f15c6d;
-      --badge-bg: #182229;
+      color-scheme: light;
+      --bg-page: #fdf7f5;
+      --surface: #ffffff;
+      --surface-soft: #fff9f7;
+      --surface-subtle: #faf2ef;
+      --border: #f0e1dc;
+      --border-strong: #e4ccc5;
+      --text: #1f242d;
+      --text-secondary: #5c6370;
+      --muted: #8b8f99;
+
+      /* Signature Mai coral-to-magenta palette */
+      --brand-orange: #ff8c46;
+      --brand-coral: #ff525e;
+      --brand-pink: #e62270;
+      --brand-deep: #bd1b5e;
+      --brand-gradient: linear-gradient(135deg, #ff8c46 0%, #ff525e 52%, #e62270 100%);
+      --brand-gradient-hover: linear-gradient(135deg, #ff7a33 0%, #f54250 52%, #d41a64 100%);
+      --brand-soft: #fff0ed;
+      --brand-soft-border: #ffd3cb;
+
+      /* Semantic tones */
+      --ok: #159968;
+      --ok-bg: #ecfaf4;
+      --ok-border: #bfead8;
+      --isaan: #b45309;
+      --isaan-bg: #fff7e6;
+      --isaan-border: #fcd99b;
+      --danger: #dc2646;
+      --danger-bg: #fff1f3;
+      --danger-border: #fecdd6;
+      --shadow-shell: 0 22px 60px rgba(230, 34, 112, 0.09), 0 4px 18px rgba(31, 36, 45, 0.05);
+      --shadow-bubble: 0 6px 18px rgba(255, 82, 94, 0.22);
     }
 
     * {
@@ -28,9 +49,12 @@
     body {
       margin: 0;
       min-height: 100vh;
-      background: var(--bg);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(255, 140, 70, 0.14), transparent 42%),
+        radial-gradient(circle at 88% 85%, rgba(230, 34, 112, 0.10), transparent 46%),
+        var(--bg-page);
       color: var(--text);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", "Sarabun", "Thonburi", sans-serif;
       display: flex;
       justify-content: center;
       padding: 16px;
@@ -38,69 +62,168 @@
 
     .app-shell {
       width: 100%;
-      max-width: 840px;
+      max-width: 900px;
       height: calc(100vh - 32px);
-      background: var(--panel);
+      min-height: 600px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 20px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--shadow-shell);
     }
 
+    /* Header */
     header {
-      background: var(--panel-alt);
+      background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 14px 18px;
+      padding: 12px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-logo-img {
+      height: 38px;
+      width: auto;
+      display: block;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .brand-divider {
+      width: 1px;
+      height: 26px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    .title-group {
+      min-width: 0;
     }
 
     .title-group h1 {
       margin: 0;
-      font-size: 1.05rem;
-      font-weight: 650;
-      letter-spacing: 0.01em;
+      font-size: 0.95rem;
+      font-weight: 680;
+      color: var(--text);
+      letter-spacing: -0.01em;
     }
 
     .title-group p {
       margin: 2px 0 0;
-      font-size: 0.8rem;
-      color: var(--muted);
+      font-size: 0.77rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* UI Language Switcher (EN | ไทย) */
+    .lang-switcher {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      font-weight: 650;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .lang-btn:hover:not(.active) {
+      color: var(--text);
+    }
+
+    .lang-btn.active {
+      background: var(--surface);
+      color: var(--brand-deep);
+      box-shadow: 0 1px 4px rgba(31, 36, 45, 0.09);
+    }
+
+    .pill-btn,
     .health-pill {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      font-size: 0.78rem;
-      padding: 5px 11px;
+      font-size: 0.77rem;
+      font-weight: 560;
+      padding: 6px 12px;
       border-radius: 999px;
-      background: var(--badge-bg);
+      background: var(--surface-soft);
       border: 1px solid var(--border);
-      color: var(--muted);
+      color: var(--text-secondary);
       white-space: nowrap;
     }
 
-    .health-dot {
+    .pill-btn {
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--brand-coral);
+      background: var(--brand-soft);
+      color: var(--text);
+    }
+
+    .pill-btn.active {
+      border-color: var(--brand-coral);
+      background: var(--brand-soft);
+      color: var(--brand-deep);
+    }
+
+    .health-dot,
+    .memory-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
       background: var(--muted);
+      flex-shrink: 0;
     }
 
     .health-pill.ok {
-      color: var(--text);
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: #0e6f4b;
     }
 
     .health-pill.ok .health-dot {
-      background: var(--accent);
+      background: var(--ok);
     }
 
     .health-pill.error {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
       color: var(--danger);
     }
 
@@ -108,101 +231,391 @@
       background: var(--danger);
     }
 
-    .quick-bar {
-      padding: 10px 14px;
+    .memory-dot.populated {
+      background: var(--brand-coral);
+    }
+
+    /* Single Clean Menu Toolbar */
+    .menu-bar {
+      padding: 10px 20px;
       border-bottom: 1px solid var(--border);
-      background: #141f26;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .quick-label {
-      font-size: 0.74rem;
-      color: var(--muted);
-      margin-right: 4px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .quick-btn {
-      background: var(--panel-alt);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 0.8rem;
-      cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-
-    .quick-btn:hover {
-      border-color: var(--accent);
-      background: #27353d;
-    }
-
-    .context-bar {
-      padding: 8px 14px;
-      border-bottom: 1px solid var(--border);
-      background: #101a20;
+      background: var(--surface-soft);
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
+      justify-content: space-between;
     }
 
-    .quoted-input {
-      flex: 1;
-      min-width: 220px;
-      background: #1f2c33;
-      color: var(--text);
+    .menu-left,
+    .menu-right {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      align-items: center;
+    }
+
+    .segmented-control {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font: inherit;
-      font-size: 0.84rem;
-      outline: none;
+      gap: 2px;
     }
 
-    .quoted-input:focus {
-      border-color: var(--accent);
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 9px;
+      padding: 6px 13px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
     }
 
-    .group-toggle {
+    .seg-btn:hover:not(.active) {
+      color: var(--text);
+    }
+
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--brand-deep);
+      box-shadow: 0 2px 6px rgba(31, 36, 45, 0.08);
+    }
+
+    .select-group {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.83rem;
-      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+    }
+
+    .select-group:focus-within {
+      border-color: var(--brand-coral);
+      box-shadow: 0 0 0 3px rgba(255, 82, 94, 0.12);
+    }
+
+    .field-label {
+      font-size: 0.74rem;
+      font-weight: 640;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .menu-select {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 560;
+      outline: none;
+      cursor: pointer;
+      padding: 1px 2px;
+    }
+
+    /* Animated Pill Switch */
+    .switch-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 560;
+      color: var(--text);
       cursor: pointer;
       user-select: none;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
 
-    .group-toggle input {
-      accent-color: var(--accent);
+    .switch-toggle:hover {
+      border-color: var(--border-strong);
     }
 
-    .transcript {
-      flex: 1;
+    .switch-toggle input {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 32px;
+      height: 18px;
+      border-radius: 999px;
+      background: #dfd2ce;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.18s ease;
+      margin: 0;
+      flex-shrink: 0;
+    }
+
+    .switch-toggle input::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transition: transform 0.18s ease;
+    }
+
+    .switch-toggle input:checked {
+      background: var(--brand-gradient);
+    }
+
+    .switch-toggle input:checked::after {
+      transform: translateX(14px);
+    }
+
+    .subtle-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-radius: 9px;
+      padding: 6px 12px;
+      font-size: 0.79rem;
+      font-weight: 580;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .subtle-btn:hover {
+      border-color: var(--brand-coral);
+      color: var(--text);
+      background: var(--brand-soft);
+    }
+
+    .subtle-btn.danger:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: var(--danger-bg);
+    }
+
+    /* Collapsible Memory Drawer */
+    .context-drawer {
+      display: none;
+      border-bottom: 1px solid var(--border);
+      background: #fffaf8;
+      padding: 13px 20px;
+      max-height: 240px;
       overflow-y: auto;
-      padding: 18px;
+      gap: 10px;
+      flex-direction: column;
+    }
+
+    .context-drawer.open {
+      display: flex;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .drawer-heading {
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
-      background-size: 20px 20px;
+      gap: 2px;
+    }
+
+    .drawer-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .drawer-desc {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .drawer-actions {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .drawer-summary {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--brand-soft-border);
+      border-left: 3px solid var(--brand-coral);
+      border-radius: 8px;
+      padding: 8px 11px;
+      white-space: pre-wrap;
+    }
+
+    .drawer-turns {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .drawer-turn-item {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .drawer-turn-translated {
+      color: var(--text-secondary);
+      font-style: italic;
+    }
+
+    .drawer-empty {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    /* Transcript Area */
+    .transcript {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      background:
+        radial-gradient(rgba(255, 82, 94, 0.055) 1px, transparent 0),
+        var(--surface-soft);
+      background-size: 22px 22px;
     }
 
     .empty-state {
       margin: auto;
       text-align: center;
-      max-width: 460px;
-      color: var(--muted);
-      font-size: 0.9rem;
-      line-height: 1.5;
+      max-width: 600px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px 28px;
+      box-shadow: 0 8px 24px rgba(31, 36, 45, 0.04);
     }
 
+    .empty-state img {
+      width: 50px;
+      height: 50px;
+      margin-bottom: 10px;
+    }
+
+    .empty-state h2 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+
+    .empty-state p {
+      margin: 0;
+      font-size: 0.88rem;
+    }
+
+    .empty-sub {
+      margin-top: 6px !important;
+      font-size: 0.82rem !important;
+      color: var(--muted);
+    }
+
+    .sample-label {
+      margin-top: 16px;
+      margin-bottom: 8px;
+      font-size: 0.76rem;
+      font-weight: 650;
+      color: var(--brand-deep);
+    }
+
+    .sample-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .sample-chip {
+      background: var(--surface-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.81rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+
+    .sample-chip:hover {
+      border-color: var(--brand-coral);
+      background: var(--brand-soft);
+    }
+
+    .sample-chip:active {
+      transform: translateY(1px);
+    }
+
+    .sample-chip.isaan-chip {
+      border-color: var(--isaan-border);
+      background: var(--isaan-bg);
+      color: #92400e;
+    }
+
+    .sample-chip.isaan-chip:hover {
+      border-color: #f59e0b;
+      background: #fef0d3;
+    }
+
+    .sample-chip.ctx-chip {
+      border-color: var(--brand-soft-border);
+      background: var(--brand-soft);
+      color: var(--brand-deep);
+    }
+
+    .sample-chip.ctx-chip:hover {
+      border-color: var(--brand-coral);
+      background: #ffe4de;
+    }
+
+    .sample-chip.explain-chip {
+      border-color: #ddd6fe;
+      background: #f5f3ff;
+      color: #5b21b6;
+    }
+
+    .sample-chip.explain-chip:hover {
+      border-color: #a78bfa;
+      background: #ede9fe;
+    }
+
+    /* Message Bubbles */
     .msg-row {
       display: flex;
       flex-direction: column;
@@ -222,82 +635,208 @@
     .msg-row.system {
       align-self: center;
       align-items: center;
-      max-width: 90%;
+      max-width: 92%;
+    }
+
+    .mai-bubble-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      max-width: 100%;
+    }
+
+    .mai-avatar {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      margin-top: 2px;
+      filter: drop-shadow(0 3px 6px rgba(230, 34, 112, 0.18));
     }
 
     .quoted-preview {
       font-size: 0.78rem;
-      color: #c2d4cf;
-      background: rgba(0, 0, 0, 0.25);
-      border-left: 3px solid var(--accent);
+      color: rgba(255, 255, 255, 0.94);
+      background: rgba(0, 0, 0, 0.14);
+      border-left: 3px solid rgba(255, 255, 255, 0.85);
       border-radius: 6px;
       padding: 5px 8px;
-      margin-bottom: 6px;
+      margin-bottom: 7px;
     }
 
     .bubble {
-      padding: 10px 14px;
-      border-radius: 12px;
-      font-size: 0.94rem;
-      line-height: 1.45;
+      padding: 11px 15px;
+      border-radius: 16px;
+      font-size: 0.95rem;
+      line-height: 1.56;
       white-space: pre-wrap;
       word-break: break-word;
-      border: 1px solid rgba(255, 255, 255, 0.06);
     }
 
     .msg-row.user .bubble {
-      background: var(--user-bubble);
-      border-bottom-right-radius: 4px;
+      background: var(--brand-gradient);
+      color: #ffffff;
+      border-bottom-right-radius: 5px;
+      box-shadow: var(--shadow-bubble);
     }
 
     .msg-row.mai .bubble {
-      background: var(--mai-bubble);
-      border-bottom-left-radius: 4px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 5px;
+      box-shadow: 0 4px 14px rgba(31, 36, 45, 0.04);
     }
 
     .msg-row.mai.error .bubble {
-      border-color: rgba(241, 92, 109, 0.55);
-      color: #ffd5da;
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .bubble-actions {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .msg-row.mai .bubble-actions {
+      padding-left: 37px;
+    }
+
+    .action-chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.72rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .action-chip:hover {
+      border-color: var(--brand-coral);
+      color: var(--brand-deep);
+      background: var(--brand-soft);
     }
 
     .system-notice {
-      font-size: 0.78rem;
-      color: var(--muted);
-      background: var(--badge-bg);
+      font-size: 0.77rem;
+      color: var(--text-secondary);
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 4px 12px;
-    }
-
-    .meta-badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 6px;
+      padding: 4px 13px;
+      box-shadow: 0 2px 8px rgba(31, 36, 45, 0.03);
     }
 
     .badge {
       font-size: 0.72rem;
-      color: var(--muted);
-      background: var(--badge-bg);
+      color: var(--text-secondary);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 2px 7px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border-radius: 999px;
+      padding: 2px 8px;
     }
 
     .badge.fallback {
-      color: #ffb86c;
-      border-color: rgba(255, 184, 108, 0.45);
+      color: #b45309;
+      background: #fff7ed;
+      border-color: #fed7aa;
     }
 
+    .badge.isaan {
+      color: var(--isaan);
+      background: var(--isaan-bg);
+      border-color: var(--isaan-border);
+      font-weight: 600;
+    }
+
+    /* Slide-open Reply Quote Tray above Composer */
+    .quote-tray {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: var(--brand-soft);
+      border-top: 1px solid var(--brand-soft-border);
+    }
+
+    .quote-tray.open {
+      display: flex;
+    }
+
+    .quote-tray-label {
+      font-size: 0.76rem;
+      font-weight: 660;
+      color: var(--brand-deep);
+      white-space: nowrap;
+    }
+
+    .quoted-input {
+      flex: 1;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--brand-soft-border);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 0.84rem;
+      outline: none;
+    }
+
+    .quoted-input:focus {
+      border-color: var(--brand-coral);
+    }
+
+    .icon-clear-btn {
+      border: none;
+      background: transparent;
+      color: var(--brand-deep);
+      cursor: pointer;
+      font-size: 1.05rem;
+      line-height: 1;
+      padding: 4px 7px;
+      border-radius: 8px;
+    }
+
+    .icon-clear-btn:hover {
+      background: rgba(189, 27, 94, 0.1);
+    }
+
+    /* Composer */
     .composer {
       border-top: 1px solid var(--border);
-      background: var(--panel-alt);
-      padding: 12px 14px;
+      background: var(--surface);
+      padding: 12px 16px;
       display: flex;
-      gap: 10px;
+      gap: 9px;
       align-items: flex-end;
+    }
+
+    .quote-toggle-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      border-radius: 12px;
+      height: 44px;
+      padding: 0 12px;
+      font-size: 0.82rem;
+      font-weight: 580;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .quote-toggle-btn:hover,
+    .quote-toggle-btn.active {
+      border-color: var(--brand-coral);
+      background: var(--brand-soft);
+      color: var(--brand-deep);
     }
 
     textarea {
@@ -305,121 +844,932 @@
       resize: none;
       min-height: 44px;
       max-height: 140px;
-      background: #2a3942;
+      background: var(--surface-soft);
       color: var(--text);
-      border: 1px solid transparent;
-      border-radius: 10px;
-      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
       font: inherit;
-      font-size: 0.93rem;
-      line-height: 1.4;
+      font-size: 0.94rem;
+      line-height: 1.5;
       outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     textarea:focus {
-      border-color: var(--accent);
+      border-color: var(--brand-coral);
+      box-shadow: 0 0 0 3px rgba(255, 82, 94, 0.12);
+      background: var(--surface);
     }
 
     .send-btn {
-      background: var(--accent);
-      color: #062019;
+      background: var(--brand-gradient);
+      color: #ffffff;
       border: none;
-      border-radius: 10px;
-      padding: 11px 18px;
-      font-weight: 650;
+      border-radius: 12px;
+      height: 44px;
+      padding: 0 20px;
+      font-weight: 660;
       font-size: 0.9rem;
+      font-family: inherit;
       cursor: pointer;
-      transition: background 0.15s ease, opacity 0.15s ease;
+      box-shadow: 0 6px 16px rgba(230, 34, 112, 0.24);
+      transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
     }
 
     .send-btn:hover:not(:disabled) {
-      background: var(--accent-hover);
+      background: var(--brand-gradient-hover);
+    }
+
+    .send-btn:active:not(:disabled) {
+      transform: translateY(1px);
     }
 
     .send-btn:disabled {
       opacity: 0.55;
       cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+      .app-shell {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+      }
+      header {
+        padding: 9px 12px;
+        gap: 8px;
+      }
+      .brand-logo-img {
+        height: 30px;
+      }
+      .brand-divider,
+      .title-group {
+        display: none;
+      }
+      .header-actions {
+        gap: 6px;
+      }
+      .pill-btn,
+      .health-pill {
+        padding: 5px 9px;
+        font-size: 0.74rem;
+      }
+      #health-text {
+        display: none;
+      }
+      .menu-bar {
+        padding: 8px 12px;
+        gap: 7px;
+      }
+      .menu-left,
+      .menu-right {
+        gap: 6px;
+      }
+      .seg-btn {
+        padding: 5px 10px;
+        font-size: 0.79rem;
+      }
+      .switch-toggle {
+        padding: 4px 9px;
+        font-size: 0.78rem;
+      }
+      .subtle-btn {
+        padding: 5px 9px;
+        font-size: 0.76rem;
+      }
+      .transcript {
+        padding: 12px;
+        gap: 12px;
+      }
+      .empty-state {
+        padding: 18px 16px;
+      }
+      .msg-row {
+        max-width: 92%;
+      }
+      .mai-avatar {
+        width: 24px;
+        height: 24px;
+      }
+      .msg-row.mai .bubble-actions {
+        padding-left: 33px;
+      }
+      .composer {
+        padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+        gap: 7px;
+      }
+      textarea,
+      .quoted-input,
+      .menu-select {
+        font-size: 16px;
+      }
+      .quote-toggle-btn {
+        padding: 0 10px;
+      }
+      .quote-toggle-btn span {
+        display: none;
+      }
+      .send-btn {
+        padding: 0 15px;
+      }
     }
   </style>
 </head>
 <body>
   <main class="app-shell">
     <header>
-      <div class="title-group">
-        <h1>Mai — Manual Test Console</h1>
-        <p>Test Thai ⇄ English routing, swipe-to-reply quotes, group mode, @Mai explain, and @Mai help</p>
+      <div class="brand-group">
+        <img
+          src="/static/mai-logo.svg"
+          alt="Mai logo"
+          class="brand-logo-img"
+        />
+        <div class="brand-divider" aria-hidden="true"></div>
+        <div class="title-group">
+          <h1 id="header-title">Cultural and Contextually Aware Translator</h1>
+          <p id="header-subtitle">Thai ⇄ English · Cultural nuances &amp; Isaan dialect</p>
+        </div>
       </div>
-      <div id="health-pill" class="health-pill" aria-live="polite">
-        <span class="health-dot"></span>
-        <span id="health-text">Checking /health…</span>
+
+      <div class="header-actions">
+        <div class="lang-switcher" role="group" aria-label="Interface language">
+          <button type="button" class="lang-btn active" data-ui-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-ui-lang="th">ไทย</button>
+        </div>
+
+        <button
+          id="context-drawer-toggle"
+          type="button"
+          class="pill-btn"
+          aria-expanded="false"
+          aria-controls="context-drawer"
+        >
+          <span id="memory-dot" class="memory-dot"></span>
+          <span id="memory-pill-text">Memory · 0</span>
+        </button>
+
+        <div id="health-pill" class="health-pill" aria-live="polite">
+          <span class="health-dot"></span>
+          <span id="health-text">Connecting…</span>
+        </div>
       </div>
     </header>
 
-    <section class="quick-bar" aria-label="Quick test messages">
-      <span class="quick-label">Quick tests</span>
-      <button type="button" class="quick-btn" data-msg="@Mai กินข้าวยัง">@Mai กินข้าวยัง</button>
-      <button type="button" class="quick-btn" data-msg="@Mai 555">@Mai 555</button>
-      <button type="button" class="quick-btn" data-msg="@ใหม่ Where are you?">@ใหม่ Where are you?</button>
-      <button type="button" class="quick-btn" data-msg="@Mai explain" data-quote="กินข้าวยัง">Reply-quote: @Mai explain (กินข้าวยัง)</button>
-      <button type="button" class="quick-btn" data-msg="@ใหม่ อธิบาย rain check">@ใหม่ อธิบาย rain check</button>
-      <button type="button" class="quick-btn" data-msg="@Mai help">@Mai help</button>
-      <button type="button" class="quick-btn" data-msg="@ใหม่ ช่วย">@ใหม่ ช่วย</button>
+    <section class="menu-bar" aria-label="Translation and dialect options">
+      <div class="menu-left">
+        <div class="segmented-control" role="tablist" aria-label="Mode">
+          <button type="button" id="mode-translate-btn" class="seg-btn active" role="tab" aria-selected="true" data-mode="translate">
+            Translate
+          </button>
+          <button type="button" id="mode-explain-btn" class="seg-btn" role="tab" aria-selected="false" data-mode="explain">
+            Explain
+          </button>
+        </div>
+
+        <div class="select-group">
+          <label class="field-label" for="target-lang-select" id="target-lang-label">To</label>
+          <select id="target-lang-select" class="menu-select" aria-label="Target language">
+            <option value="auto">Auto (Thai ⇄ EN)</option>
+            <option value="th">Thai (ภาษาไทย)</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+
+        <div class="select-group">
+          <label class="field-label" for="model-preset-select" id="model-preset-label">Model</label>
+          <select id="model-preset-select" class="menu-select" aria-label="Translation model">
+            <option value="fast">Fast (3.5 Flash-Lite)</option>
+            <option value="balanced">Balanced (3.5 Flash)</option>
+            <option value="quality">High Quality (3.8 Flash)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="menu-right">
+        <label class="switch-toggle" id="isaan-label-wrap">
+          <input id="isaan-toggle" type="checkbox" />
+          <span id="isaan-label-text">Isaan dialect (ภาษาอีสาน)</span>
+        </label>
+        <button id="new-chat-btn" type="button" class="subtle-btn">
+          New chat
+        </button>
+      </div>
     </section>
 
-    <section class="context-bar" aria-label="Reply context options">
-      <input
-        id="quoted-input"
-        class="quoted-input"
-        type="text"
-        placeholder="Optional quoted message (simulates WhatsApp swipe-to-reply)…"
-        aria-label="Quoted message"
-      />
-      <label class="group-toggle">
-        <input id="group-toggle" type="checkbox" />
-        Group chat mode (require @Mai / @ใหม่)
-      </label>
+    <section id="context-drawer" class="context-drawer" aria-label="Conversation memory">
+      <div class="drawer-header">
+        <div class="drawer-heading">
+          <span id="drawer-title" class="drawer-title">Conversation Memory</span>
+          <span id="drawer-desc" class="drawer-desc">
+            Mai remembers recent messages here to understand tone, pronouns, and short replies.
+          </span>
+        </div>
+        <div class="drawer-actions">
+          <button id="reset-context-btn" type="button" class="subtle-btn danger">Clear memory</button>
+        </div>
+      </div>
+      <div id="drawer-summary-slot"></div>
+      <div id="drawer-turns-slot" class="drawer-turns">
+        <div id="drawer-empty-text" class="drawer-empty">No messages remembered yet.</div>
+      </div>
     </section>
 
     <section id="transcript" class="transcript" aria-live="polite">
       <div id="empty-state" class="empty-state">
-        Send a message below or click a quick-test button above to verify Mai's parser, swipe-to-reply handling, cultural notes, and Gemini responses locally.
+        <img src="/static/mai-icon.svg" alt="Mai icon" />
+        <h2 id="empty-title">Natural Thai ⇄ English with cultural nuance</h2>
+        <p id="empty-body">
+          Type any message below to translate or explore its cultural meaning and tone — never have a misunderstanding with your Thai girlfriend or foreign boyfriend ever again!
+        </p>
+        <p id="empty-sub" class="empty-sub">
+          พิมพ์ข้อความภาษาไทยหรือภาษาอังกฤษด้านล่างได้เลยค่ะ — สลับภาษาเมนูได้ที่ปุ่ม EN | ไทย ด้านบน
+        </p>
+        <div id="sample-label" class="sample-label">Try an example:</div>
+        <div id="sample-chips" class="sample-chips"></div>
       </div>
     </section>
 
+    <div id="quote-tray" class="quote-tray">
+      <span id="quote-tray-label" class="quote-tray-label">Replying to:</span>
+      <input
+        id="quoted-input"
+        class="quoted-input"
+        type="text"
+        placeholder="Paste the message you're replying to for extra context…"
+        aria-label="Message being replied to"
+      />
+      <button
+        id="clear-quote-btn"
+        type="button"
+        class="icon-clear-btn"
+        title="Close quote"
+        aria-label="Clear quoted message"
+      >×</button>
+    </div>
+
     <form id="composer" class="composer">
+      <button
+        id="quote-toggle-btn"
+        type="button"
+        class="quote-toggle-btn"
+        title="Attach a message you are replying to for context"
+      >
+        ↩ <span id="quote-toggle-text">Quote</span>
+      </button>
       <textarea
         id="message-input"
         rows="1"
-        placeholder="Type e.g. @Mai กินข้าวยัง, @ใหม่ Where are you?, or @Mai help..."
+        placeholder="Type Thai or English to translate…"
         aria-label="Message input"
       ></textarea>
-      <button id="send-btn" class="send-btn" type="submit">Send</button>
+      <button id="send-btn" class="send-btn" type="submit">Translate</button>
     </form>
   </main>
 
   <script>
+    const I18N = {
+      en: {
+        docTitle: "Mai — Cultural and Contextually Aware Translator",
+        headerTitle: "Cultural and Contextually Aware Translator",
+        headerSubtitle: "Thai ⇄ English · Cultural nuances & Isaan dialect",
+        modeTranslate: "Translate",
+        modeExplain: "Explain",
+        targetLabelTranslate: "To",
+        targetLabelExplain: "Explain in",
+        optAutoTranslate: "Auto (Thai ⇄ EN)",
+        optAutoExplain: "Auto (opposite)",
+        optTh: "Thai (ภาษาไทย)",
+        optEn: "English",
+        modelLabel: "Model",
+        modelOptFast: "Fast (3.5 Flash-Lite)",
+        modelOptBalanced: "Balanced (3.5 Flash)",
+        modelOptQuality: "High Quality (3.8 Flash)",
+        isaanLabel: "Isaan dialect (ภาษาอีสาน)",
+        newChat: "New chat",
+        memoryPill: (n) => `Memory · ${n}`,
+        drawerTitle: "Conversation Memory",
+        drawerDesc: "Mai automatically remembers recent messages in this chat to get pronouns, tone, and short replies right.",
+        clearMemory: "Clear memory",
+        drawerEmpty: "No messages remembered yet.",
+        healthConnecting: "Connecting…",
+        healthOnline: "Online",
+        healthOffline: "Offline",
+        emptyTitle: "Natural Thai ⇄ English with cultural nuance",
+        emptyBody: "Type any message below to translate or explore its cultural meaning and tone — never have a misunderstanding with your Thai girlfriend or foreign boyfriend ever again!",
+        emptySub: "ใช้ภาษาไทยได้นะคะ — กดปุ่ม ไทย มุมขวาบนเพื่อเปลี่ยนเมนูเป็นภาษาไทย",
+        sampleLabel: "Tap an example to try:",
+        quoteTrayLabel: "Replying to:",
+        quotePlaceholder: "Paste the message you're replying to for extra context…",
+        quoteBtn: "Quote",
+        replyingToPrefix: "Replying to:",
+        composerPlaceholderTranslate: "Type or paste Thai or English to translate…",
+        composerPlaceholderExplain: "Enter a Thai or English phrase or idiom to explain…",
+        sendTranslate: "Translate",
+        sendExplain: "Explain",
+        actionQuote: "↩ Quote",
+        actionCopy: "Copy",
+        actionCopied: "Copied!",
+        badgeExplain: "Explain",
+        badgeThToEn: "Thai → English",
+        badgeEnToTh: "English → Thai",
+        badgeIsaan: "Isaan",
+        badgeFallback: "Fallback",
+        noticeIsaanOn: "Isaan dialect (ภาษาอีสาน) is now ON",
+        noticeIsaanOff: "Switched back to standard Central Thai",
+        noticeModelSwitched: (label) => `Switched model to ${label}`,
+        noticeMemoryCleared: "Conversation memory cleared",
+        errorPrefix: "Error:",
+        samples: [
+          {
+            label: "หิวข้าวแล้ว กินข้าวยัง",
+            text: "หิวข้าวแล้ว กินข้าวยัง",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "💬 Context: \"เยี่ยม\" (after good news)",
+            quote: "I have some exciting news to share with you soon!",
+            text: "เยี่ยม",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "💬 Context: \"ได้\" (after \"Promise?\")",
+            quote: "Promise you'll text me when you get home safely?",
+            text: "ได้",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "💬 Context: \"เฉยๆ\" (choosing dinner)",
+            quote: "Do you want Thai food or sushi tonight?",
+            text: "เฉยๆ",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "EN → TH: \"being so patient with me\"",
+            text: "Thank you for being so patient with me",
+            mode: "translate",
+            lang: "th",
+          },
+          {
+            label: "💡 Explain (EN → TH): \"proud person\"",
+            text: "You strike me as a proud person",
+            mode: "explain",
+            lang: "th",
+          },
+          {
+            label: "🌾 Isaan (EN → อีสาน): Miss you so much!",
+            text: "Miss you so much! Have you eaten yet?",
+            mode: "translate",
+            lang: "th",
+            isaan: true,
+          },
+          {
+            label: "🌾 Explain + Isaan: \"We really clicked\"",
+            text: "I think we just clicked really well — we have great chemistry",
+            mode: "explain",
+            lang: "th",
+            isaan: true,
+          },
+        ],
+      },
+      th: {
+        docTitle: "Mai (ใหม่) — ผู้ช่วยแปลภาษาที่เข้าใจบริบทและวัฒนธรรม",
+        headerTitle: "ผู้ช่วยแปลภาษาที่เข้าใจบริบทและวัฒนธรรม",
+        headerSubtitle: "ไทย ⇄ อังกฤษ · เข้าใจน้ำเสียงและภาษาอีสาน",
+        modeTranslate: "แปลภาษา",
+        modeExplain: "อธิบายความหมาย",
+        targetLabelTranslate: "แปลเป็น",
+        targetLabelExplain: "อธิบายเป็น",
+        optAutoTranslate: "อัตโนมัติ (ไทย ⇄ อังกฤษ)",
+        optAutoExplain: "อัตโนมัติ (ภาษาตรงข้าม)",
+        optTh: "ภาษาไทย",
+        optEn: "ภาษาอังกฤษ",
+        modelLabel: "โมเดล",
+        modelOptFast: "เร็ว (3.5 Flash-Lite)",
+        modelOptBalanced: "สมดุล (3.5 Flash)",
+        modelOptQuality: "คุณภาพสูง (3.8 Flash)",
+        isaanLabel: "ภาษาอีสาน",
+        newChat: "เริ่มแชตใหม่",
+        memoryPill: (n) => `ความจำ · ${n}`,
+        drawerTitle: "ความจำบทสนทนา",
+        drawerDesc: "ใหม่จะจำข้อความล่าสุดในแชตนี้โดยอัตโนมัติ เพื่อให้แปลคำสั้นๆ สรรพนาม และน้ำเสียงได้แม่นยำขึ้นค่ะ",
+        clearMemory: "ล้างความจำ",
+        drawerEmpty: "ยังไม่มีข้อความในความจำค่ะ",
+        healthConnecting: "กำลังเชื่อมต่อ…",
+        healthOnline: "ออนไลน์",
+        healthOffline: "ออฟไลน์",
+        emptyTitle: "แปลไทย ⇄ อังกฤษอย่างเป็นธรรมชาติและเข้าใจวัฒนธรรม",
+        emptyBody: "พิมพ์ข้อความภาษาไทยหรือวางภาษาอังกฤษด้านล่างได้เลยค่ะ — ไม่ต้องกลัวเข้าใจผิดกับแฟนคนไทยหรือแฟนชาวต่างชาติอีกต่อไป!",
+        emptySub: "Prefer English? Switch anytime with EN | ไทย above.",
+        sampleLabel: "ลองกดตัวอย่างด้านล่างได้เลยค่ะ:",
+        quoteTrayLabel: "ตอบกลับข้อความ:",
+        quotePlaceholder: "วางข้อความที่กำลังตอบกลับ เพื่อให้ใหม่เข้าใจบริบทมากขึ้น…",
+        quoteBtn: "อ้างอิง",
+        replyingToPrefix: "ตอบกลับ:",
+        composerPlaceholderTranslate: "พิมพ์ภาษาไทย หรือวางภาษาอังกฤษที่อยากแปล…",
+        composerPlaceholderExplain: "พิมพ์คำหรือสำนวนที่อยากให้ช่วยอธิบาย…",
+        sendTranslate: "แปลภาษา",
+        sendExplain: "อธิบาย",
+        actionQuote: "↩ อ้างอิง",
+        actionCopy: "คัดลอก",
+        actionCopied: "คัดลอกแล้ว!",
+        badgeExplain: "อธิบาย",
+        badgeThToEn: "ไทย → อังกฤษ",
+        badgeEnToTh: "อังกฤษ → ไทย",
+        badgeIsaan: "อีสาน",
+        badgeFallback: "สำรอง",
+        noticeIsaanOn: "เปิดโหมดภาษาอีสานแล้วเด้อ 🌾",
+        noticeIsaanOff: "กลับไปใช้ภาษาไทยกลางแล้วนะคะ",
+        noticeModelSwitched: (label) => `เปลี่ยนโมเดลเป็น ${label} แล้วค่ะ`,
+        noticeMemoryCleared: "ล้างความจำบทสนทนาเรียบร้อยแล้วค่ะ",
+        errorPrefix: "เกิดข้อผิดพลาด:",
+        samples: [
+          {
+            label: "หิวข้าวแล้ว กินข้าวยัง",
+            text: "หิวข้าวแล้ว กินข้าวยัง",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "💬 บริบท: ตอบ \"ได้\" หลังสัญญา",
+            quote: "Promise you'll text me when you get home safely?",
+            text: "ได้",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "💬 บริบท: ตอบ \"เยี่ยม\" หลังข่าวดี",
+            quote: "I have some exciting news to share with you soon!",
+            text: "เยี่ยม",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "💬 บริบท: ตอบ \"เฉยๆ\" ตอนเลือกมื้อเย็น",
+            quote: "Do you want Thai food or sushi tonight?",
+            text: "เฉยๆ",
+            mode: "translate",
+            lang: "en",
+          },
+          {
+            label: "อังกฤษ → ไทย: \"being so patient with me\"",
+            text: "Thank you for being so patient with me",
+            mode: "translate",
+            lang: "th",
+          },
+          {
+            label: "💡 อธิบาย (EN → ไทย): \"You're a proud person\"",
+            text: "You strike me as a proud person",
+            mode: "explain",
+            lang: "th",
+          },
+          {
+            label: "🌾 ภาษาอีสาน: Miss you so much!",
+            text: "Miss you so much! Have you eaten yet?",
+            mode: "translate",
+            lang: "th",
+            isaan: true,
+          },
+          {
+            label: "🌾 อธิบาย + อีสาน: \"We really clicked\"",
+            text: "I think we just clicked really well — we have great chemistry",
+            mode: "explain",
+            lang: "th",
+            isaan: true,
+          },
+        ],
+      },
+    };
+
+    const CHAT_ID_KEY = "mai_web_chat_id";
+    const UI_LANG_KEY = "mai_ui_lang";
+
+    function createSessionId() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return `web-${window.crypto.randomUUID().slice(0, 12)}`;
+      }
+      return `web-${Math.random().toString(36).slice(2, 12)}`;
+    }
+
+    function loadOrCreateChatId() {
+      try {
+        const existing = localStorage.getItem(CHAT_ID_KEY);
+        if (existing) return existing;
+        const fresh = createSessionId();
+        localStorage.setItem(CHAT_ID_KEY, fresh);
+        return fresh;
+      } catch (_err) {
+        return createSessionId();
+      }
+    }
+
+    function detectInitialUiLang() {
+      try {
+        const param = new URLSearchParams(window.location.search).get("lang");
+        if (param) {
+          const normalized = param.trim().toLowerCase();
+          if (normalized === "th" || normalized === "en") {
+            localStorage.setItem(UI_LANG_KEY, normalized);
+            return normalized;
+          }
+        }
+        const saved = localStorage.getItem(UI_LANG_KEY);
+        if (saved === "en" || saved === "th") return saved;
+      } catch (_err) {
+        // Ignore storage or URL restrictions.
+      }
+      const browserLang = (navigator.language || "").toLowerCase();
+      return browserLang.startsWith("th") ? "th" : "en";
+    }
+
+    function extractCopyableText(fullText, meta) {
+      const cleaned = (fullText || "").trim();
+      if (!cleaned || (meta && meta.command === "EXPLAIN")) {
+        return cleaned;
+      }
+      // Strip appended cultural note or fallback warning so Copy pastes clean chat text.
+      return cleaned
+        .replace(/\n(?:💡\s*(?:Note|หมายเหตุ):|⚠️)[\s\S]*$/u, "")
+        .trim();
+    }
+
+    async function copyTextToClipboard(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (_err) {
+          // Fall through to execCommand fallback for mobile in-app webviews.
+        }
+      }
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch (_err) {
+        copied = false;
+      }
+      ta.remove();
+      return copied;
+    }
+
+    let chatId = loadOrCreateChatId();
+    let uiLang = detectInitialUiLang();
+    let activeMode = "translate";
+    let lastTurnCount = 0;
+    let lastHealthStatus = "connecting";
+
+    const headerTitle = document.getElementById("header-title");
+    const headerSubtitle = document.getElementById("header-subtitle");
+    const langButtons = document.querySelectorAll(".lang-btn[data-ui-lang]");
     const healthPill = document.getElementById("health-pill");
     const healthText = document.getElementById("health-text");
+    const memoryPillBtn = document.getElementById("context-drawer-toggle");
+    const memoryDot = document.getElementById("memory-dot");
+    const memoryPillText = document.getElementById("memory-pill-text");
+    const contextDrawer = document.getElementById("context-drawer");
+    const drawerTitle = document.getElementById("drawer-title");
+    const drawerDesc = document.getElementById("drawer-desc");
+    const drawerSummarySlot = document.getElementById("drawer-summary-slot");
+    const drawerTurnsSlot = document.getElementById("drawer-turns-slot");
+    const resetContextBtn = document.getElementById("reset-context-btn");
+    const newChatBtn = document.getElementById("new-chat-btn");
+
+    const modeButtons = document.querySelectorAll(".seg-btn[data-mode]");
+    const modeTranslateBtn = document.getElementById("mode-translate-btn");
+    const modeExplainBtn = document.getElementById("mode-explain-btn");
+    const targetLangLabel = document.getElementById("target-lang-label");
+    const targetLangSelect = document.getElementById("target-lang-select");
+    const modelPresetLabel = document.getElementById("model-preset-label");
+    const modelPresetSelect = document.getElementById("model-preset-select");
+    const isaanToggle = document.getElementById("isaan-toggle");
+    const isaanLabelText = document.getElementById("isaan-label-text");
+
     const transcript = document.getElementById("transcript");
     const emptyState = document.getElementById("empty-state");
+    const emptyTitle = document.getElementById("empty-title");
+    const emptyBody = document.getElementById("empty-body");
+    const emptySub = document.getElementById("empty-sub");
+    const sampleLabel = document.getElementById("sample-label");
+    const sampleChips = document.getElementById("sample-chips");
+
+    const quoteTray = document.getElementById("quote-tray");
+    const quoteTrayLabel = document.getElementById("quote-tray-label");
+    const quotedInput = document.getElementById("quoted-input");
+    const clearQuoteBtn = document.getElementById("clear-quote-btn");
+    const quoteToggleBtn = document.getElementById("quote-toggle-btn");
+    const quoteToggleText = document.getElementById("quote-toggle-text");
+
     const form = document.getElementById("composer");
     const input = document.getElementById("message-input");
-    const quotedInput = document.getElementById("quoted-input");
-    const groupToggle = document.getElementById("group-toggle");
     const sendBtn = document.getElementById("send-btn");
+
+    function t() {
+      return I18N[uiLang] || I18N.en;
+    }
+
+    function renderSampleChips() {
+      sampleChips.innerHTML = "";
+      for (const sample of t().samples) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        if (sample.isaan) {
+          btn.className = "sample-chip isaan-chip";
+        } else if (sample.mode === "explain") {
+          btn.className = "sample-chip explain-chip";
+        } else if (sample.quote) {
+          btn.className = "sample-chip ctx-chip";
+        } else {
+          btn.className = "sample-chip";
+        }
+        btn.textContent = sample.label;
+        btn.addEventListener("click", async () => {
+          setActiveMode(sample.mode);
+          targetLangSelect.value = sample.lang;
+          if (sample.isaan && !isaanToggle.checked) {
+            await updateDialectSetting(true, false);
+          }
+          await sendWebMessage(sample.text, {
+            mode: sample.mode,
+            targetLang: sample.lang,
+            quotedText: sample.quote || "",
+            isaanMode: sample.isaan ? true : isaanToggle.checked,
+          });
+        });
+        sampleChips.appendChild(btn);
+      }
+    }
+
+    function applyTranslations() {
+      const s = t();
+      document.documentElement.lang = uiLang;
+      document.title = s.docTitle;
+      headerTitle.textContent = s.headerTitle;
+      headerSubtitle.textContent = s.headerSubtitle;
+
+      for (const btn of langButtons) {
+        btn.classList.toggle("active", btn.getAttribute("data-ui-lang") === uiLang);
+      }
+
+      modeTranslateBtn.textContent = s.modeTranslate;
+      modeExplainBtn.textContent = s.modeExplain;
+      modelPresetLabel.textContent = s.modelLabel;
+      const [optFast, optBalanced, optQuality] = modelPresetSelect.options;
+      if (optFast) optFast.textContent = s.modelOptFast;
+      if (optBalanced) optBalanced.textContent = s.modelOptBalanced;
+      if (optQuality) optQuality.textContent = s.modelOptQuality;
+      isaanLabelText.textContent = s.isaanLabel;
+      newChatBtn.textContent = s.newChat;
+      memoryPillText.textContent = s.memoryPill(lastTurnCount);
+
+      drawerTitle.textContent = s.drawerTitle;
+      drawerDesc.textContent = s.drawerDesc;
+      resetContextBtn.textContent = s.clearMemory;
+
+      emptyTitle.textContent = s.emptyTitle;
+      emptyBody.textContent = s.emptyBody;
+      emptySub.textContent = s.emptySub;
+      sampleLabel.textContent = s.sampleLabel;
+
+      quoteTrayLabel.textContent = s.quoteTrayLabel;
+      quotedInput.placeholder = s.quotePlaceholder;
+      quoteToggleText.textContent = s.quoteBtn;
+
+      if (lastHealthStatus === "ok") {
+        healthText.textContent = s.healthOnline;
+      } else if (lastHealthStatus === "error") {
+        healthText.textContent = s.healthOffline;
+      } else {
+        healthText.textContent = s.healthConnecting;
+      }
+
+      syncModeLabels();
+      renderSampleChips();
+    }
+
+    function syncModeLabels() {
+      const s = t();
+      const [optAuto, optTh, optEn] = targetLangSelect.options;
+      optTh.textContent = s.optTh;
+      optEn.textContent = s.optEn;
+
+      if (activeMode === "explain") {
+        targetLangLabel.textContent = s.targetLabelExplain;
+        optAuto.textContent = s.optAutoExplain;
+        input.placeholder = s.composerPlaceholderExplain;
+        sendBtn.textContent = s.sendExplain;
+      } else {
+        targetLangLabel.textContent = s.targetLabelTranslate;
+        optAuto.textContent = s.optAutoTranslate;
+        input.placeholder = s.composerPlaceholderTranslate;
+        sendBtn.textContent = s.sendTranslate;
+      }
+    }
+
+    function setActiveMode(mode) {
+      activeMode = mode === "explain" ? "explain" : "translate";
+      for (const btn of modeButtons) {
+        const isCurrent = btn.getAttribute("data-mode") === activeMode;
+        btn.classList.toggle("active", isCurrent);
+        btn.setAttribute("aria-selected", String(isCurrent));
+      }
+      syncModeLabels();
+    }
+
+    function setQuoteTrayOpen(open) {
+      quoteTray.classList.toggle("open", open);
+      quoteToggleBtn.classList.toggle("active", open);
+    }
+
+    async function parseJsonSafe(res) {
+      const raw = await res.text();
+      if (!raw) return {};
+      try {
+        return JSON.parse(raw);
+      } catch (_err) {
+        return { detail: raw.slice(0, 240) };
+      }
+    }
 
     async function refreshHealth() {
       try {
         const res = await fetch("/health");
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        const data = await res.json();
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        lastHealthStatus = "ok";
         healthPill.className = "health-pill ok";
-        healthText.textContent = `Healthy (${data.status || "ok"})`;
-      } catch (err) {
+        healthText.textContent = t().healthOnline;
+      } catch (_err) {
+        lastHealthStatus = "error";
         healthPill.className = "health-pill error";
-        healthText.textContent = `Offline (${err.message})`;
+        healthText.textContent = t().healthOffline;
+      }
+    }
+
+    async function refreshDialectSettings() {
+      try {
+        const res = await fetch(`/api/dialect?chat_id=${encodeURIComponent(chatId)}`);
+        if (!res.ok) return;
+        const data = await parseJsonSafe(res);
+        isaanToggle.checked = Boolean(data.isaan_mode);
+      } catch (_err) {
+        // Ignore transient startup errors.
+      }
+    }
+
+    async function updateDialectSetting(enabled, announce = true) {
+      try {
+        const res = await fetch("/api/dialect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled, chat_id: chatId }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+        isaanToggle.checked = Boolean(data.isaan_mode);
+        if (announce) {
+          appendSystemNotice(data.isaan_mode ? t().noticeIsaanOn : t().noticeIsaanOff);
+        }
+      } catch (err) {
+        appendMessage("mai", `${t().errorPrefix} ${err.message}`, null, true);
+      }
+    }
+
+    function getModelPresetLabel(presetId) {
+      const s = t();
+      if (presetId === "fast") return s.modelOptFast;
+      if (presetId === "balanced") return s.modelOptBalanced;
+      if (presetId === "quality") return s.modelOptQuality;
+      return presetId || "";
+    }
+
+    async function refreshModelSettings() {
+      try {
+        const res = await fetch(`/api/model?chat_id=${encodeURIComponent(chatId)}`);
+        if (!res.ok) return;
+        const data = await parseJsonSafe(res);
+        if (data.preset && modelPresetSelect.querySelector(`option[value="${data.preset}"]`)) {
+          modelPresetSelect.value = data.preset;
+        }
+      } catch (_err) {
+        // Ignore transient startup errors.
+      }
+    }
+
+    async function updateModelSetting(preset, announce = true) {
+      try {
+        const res = await fetch("/api/model", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preset, chat_id: chatId }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+        if (data.preset) {
+          modelPresetSelect.value = data.preset;
+        }
+        if (announce && data.preset) {
+          appendSystemNotice(t().noticeModelSwitched(getModelPresetLabel(data.preset)));
+        }
+      } catch (err) {
+        appendMessage("mai", `${t().errorPrefix} ${err.message}`, null, true);
+      }
+    }
+
+    async function refreshContextState() {
+      try {
+        const res = await fetch(`/api/context?chat_id=${encodeURIComponent(chatId)}`);
+        if (!res.ok) return;
+        const data = await parseJsonSafe(res);
+        const turns = Array.isArray(data.turns) ? data.turns : [];
+        lastTurnCount = Number(data.turn_count || 0);
+        const hasSummary = Boolean(data.summary);
+
+        memoryDot.classList.toggle("populated", lastTurnCount > 0 || hasSummary);
+        memoryPillText.textContent = t().memoryPill(lastTurnCount);
+
+        drawerSummarySlot.innerHTML = "";
+        if (hasSummary) {
+          const sumDiv = document.createElement("div");
+          sumDiv.className = "drawer-summary";
+          sumDiv.textContent = data.summary;
+          drawerSummarySlot.appendChild(sumDiv);
+        }
+
+        drawerTurnsSlot.innerHTML = "";
+        if (!turns.length) {
+          const empty = document.createElement("div");
+          empty.className = "drawer-empty";
+          empty.textContent = t().drawerEmpty;
+          drawerTurnsSlot.appendChild(empty);
+        } else {
+          for (const turn of turns) {
+            const item = document.createElement("div");
+            item.className = "drawer-turn-item";
+
+            const bodySpan = document.createElement("span");
+            bodySpan.textContent = turn.text;
+            item.appendChild(bodySpan);
+
+            if (turn.translated_text) {
+              const trSpan = document.createElement("span");
+              trSpan.className = "drawer-turn-translated";
+              trSpan.textContent = `→ ${turn.translated_text}`;
+              item.appendChild(trSpan);
+            }
+            drawerTurnsSlot.appendChild(item);
+          }
+        }
+      } catch (_err) {
+        // Ignore transient refresh errors.
+      }
+    }
+
+    async function clearMemory(clearTranscript = false) {
+      try {
+        const res = await fetch("/api/context/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId }),
+        });
+        if (!res.ok) {
+          const data = await parseJsonSafe(res);
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+        if (clearTranscript) {
+          transcript.innerHTML = "";
+          transcript.appendChild(emptyState);
+          quotedInput.value = "";
+          setQuoteTrayOpen(false);
+        } else {
+          appendSystemNotice(t().noticeMemoryCleared);
+        }
+        await refreshContextState();
+      } catch (err) {
+        appendMessage("mai", `${t().errorPrefix} ${err.message}`, null, true);
       }
     }
 
@@ -442,6 +1792,7 @@
         emptyState.remove();
       }
 
+      const s = t();
       const row = document.createElement("div");
       row.className = `msg-row ${role}${isError ? " error" : ""}`;
 
@@ -451,92 +1802,193 @@
       if (role === "user" && quotedText) {
         const quotedDiv = document.createElement("div");
         quotedDiv.className = "quoted-preview";
-        quotedDiv.textContent = `Replying to: ${quotedText}`;
+        quotedDiv.textContent = `${s.replyingToPrefix} ${quotedText}`;
         bubble.appendChild(quotedDiv);
       }
 
-      const textNode = document.createTextNode(text);
-      bubble.appendChild(textNode);
-      row.appendChild(bubble);
+      if (text) {
+        bubble.appendChild(document.createTextNode(text));
+      } else if (quotedText) {
+        bubble.appendChild(document.createTextNode(quotedText));
+      }
+
+      if (role === "mai") {
+        const wrap = document.createElement("div");
+        wrap.className = "mai-bubble-wrap";
+        const avatar = document.createElement("img");
+        avatar.src = "/static/mai-icon.svg";
+        avatar.alt = "Mai";
+        avatar.className = "mai-avatar";
+        wrap.appendChild(avatar);
+        wrap.appendChild(bubble);
+        row.appendChild(wrap);
+      } else {
+        row.appendChild(bubble);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "bubble-actions";
+
+      const quotable = (text || quotedText || "").trim();
+      if (!isError && quotable) {
+        const replyBtn = document.createElement("button");
+        replyBtn.type = "button";
+        replyBtn.className = "action-chip";
+        replyBtn.textContent = s.actionQuote;
+        replyBtn.addEventListener("click", () => {
+          quotedInput.value = quotable;
+          setQuoteTrayOpen(true);
+          input.focus();
+        });
+        actions.appendChild(replyBtn);
+
+        if (role === "mai") {
+          const copyable = extractCopyableText(quotable, meta);
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "action-chip";
+          copyBtn.textContent = s.actionCopy;
+          copyBtn.addEventListener("click", async () => {
+            const ok = await copyTextToClipboard(copyable);
+            if (ok) {
+              copyBtn.textContent = t().actionCopied;
+              setTimeout(() => {
+                copyBtn.textContent = t().actionCopy;
+              }, 1400);
+            }
+          });
+          actions.appendChild(copyBtn);
+        }
+      }
 
       if (meta) {
-        const badges = document.createElement("div");
-        badges.className = "meta-badges";
-
         const items = [
-          `command=${meta.command}`,
-          meta.direction ? `direction=${meta.direction}` : null,
-          `output_lang=${meta.output_lang}`,
-          meta.tone ? `tone=${meta.tone}` : null,
-          meta.is_fallback ? "fallback=true" : null,
+          meta.command === "EXPLAIN" ? { text: s.badgeExplain, cls: "badge" } : null,
+          meta.direction === "TH_TO_EN" ? { text: s.badgeThToEn, cls: "badge" } : null,
+          meta.direction === "EN_TO_TH" ? { text: s.badgeEnToTh, cls: "badge" } : null,
+          meta.isaan_mode ? { text: s.badgeIsaan, cls: "badge isaan" } : null,
+          uiLang === "en" && meta.tone ? { text: meta.tone, cls: "badge" } : null,
+          meta.is_fallback ? { text: s.badgeFallback, cls: "badge fallback" } : null,
         ].filter(Boolean);
 
-        for (const label of items) {
+        for (const item of items) {
           const span = document.createElement("span");
-          span.className = label === "fallback=true" ? "badge fallback" : "badge";
-          span.textContent = label;
-          badges.appendChild(span);
+          span.className = item.cls;
+          span.textContent = item.text;
+          actions.appendChild(span);
         }
-        row.appendChild(badges);
+      }
+
+      if (actions.childElementCount > 0) {
+        row.appendChild(actions);
       }
 
       transcript.appendChild(row);
       transcript.scrollTop = transcript.scrollHeight;
     }
 
-    async function sendTestMessage(rawText, overrideQuote = null) {
+    async function sendWebMessage(rawText, options = {}) {
       const text = rawText.trim();
-      if (!text) return;
+      const quotedText = (
+        options.quotedText !== undefined ? options.quotedText : quotedInput.value
+      ).trim();
 
-      const quotedText = (overrideQuote !== null ? overrideQuote : quotedInput.value).trim();
-      const isGroup = groupToggle.checked;
+      if (!text && !quotedText) return;
 
-      appendMessage("user", text, null, false, quotedText);
+      const mode = options.mode || activeMode;
+      const targetLang = options.targetLang || targetLangSelect.value;
+      const isaanMode =
+        options.isaanMode !== undefined ? options.isaanMode : isaanToggle.checked;
+
+      appendMessage("user", text, null, false, text ? quotedText : "");
+
       input.value = "";
       input.style.height = "auto";
-      if (overrideQuote === null) {
+      if (options.quotedText === undefined) {
         quotedInput.value = "";
+        setQuoteTrayOpen(false);
       }
       sendBtn.disabled = true;
 
       try {
-        const res = await fetch("/api/test", {
+        const res = await fetch("/api/web", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            body: text,
+            text,
+            mode,
+            target_lang: targetLang,
             quoted_text: quotedText || null,
-            is_group: isGroup,
+            chat_id: chatId,
+            sender_id: "web-user",
+            timestamp: Date.now() / 1000,
+            isaan_mode: isaanMode,
+            model_preset: modelPresetSelect.value || null,
           }),
         });
 
-        const data = await res.json();
+        const data = await parseJsonSafe(res);
         if (!res.ok) {
-          throw new Error(data.detail || `Request failed with status ${res.status}`);
+          throw new Error(data.detail || `HTTP ${res.status}`);
         }
 
-        if (!data.should_reply) {
-          appendSystemNotice("(Ignored — not mentioned in group chat)");
-        } else {
+        if (data.should_reply) {
           appendMessage("mai", data.reply_text || "", data, false);
         }
+
+        await refreshContextState();
       } catch (err) {
-        appendMessage("mai", `Error: ${err.message}`, null, true);
+        appendMessage("mai", `${t().errorPrefix} ${err.message}`, null, true);
       } finally {
         sendBtn.disabled = false;
         input.focus();
       }
     }
 
+    for (const btn of langButtons) {
+      btn.addEventListener("click", () => {
+        const nextLang = btn.getAttribute("data-ui-lang");
+        if (nextLang !== "en" && nextLang !== "th") return;
+        uiLang = nextLang;
+        try {
+          localStorage.setItem(UI_LANG_KEY, uiLang);
+        } catch (_err) {
+          // Ignore storage restrictions.
+        }
+        applyTranslations();
+        refreshContextState();
+      });
+    }
+
+    for (const btn of modeButtons) {
+      btn.addEventListener("click", () => {
+        setActiveMode(btn.getAttribute("data-mode") || "translate");
+      });
+    }
+
+    quoteToggleBtn.addEventListener("click", () => {
+      const nextOpen = !quoteTray.classList.contains("open");
+      setQuoteTrayOpen(nextOpen);
+      if (nextOpen) {
+        quotedInput.focus();
+      }
+    });
+
+    clearQuoteBtn.addEventListener("click", () => {
+      quotedInput.value = "";
+      setQuoteTrayOpen(false);
+      input.focus();
+    });
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      sendTestMessage(input.value);
+      sendWebMessage(input.value);
     });
 
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        sendTestMessage(input.value);
+        sendWebMessage(input.value);
       }
     });
 
@@ -545,18 +1997,31 @@
       input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
     });
 
-    for (const btn of document.querySelectorAll(".quick-btn")) {
-      btn.addEventListener("click", () => {
-        const msg = btn.getAttribute("data-msg") || "";
-        const quote = btn.getAttribute("data-quote");
-        if (quote !== null) {
-          quotedInput.value = quote;
-        }
-        sendTestMessage(msg, quote);
-      });
-    }
+    memoryPillBtn.addEventListener("click", () => {
+      const isOpen = contextDrawer.classList.toggle("open");
+      memoryPillBtn.classList.toggle("active", isOpen);
+      memoryPillBtn.setAttribute("aria-expanded", String(isOpen));
+      if (isOpen) {
+        refreshContextState();
+      }
+    });
 
+    resetContextBtn.addEventListener("click", () => clearMemory(false));
+    newChatBtn.addEventListener("click", () => clearMemory(true));
+
+    isaanToggle.addEventListener("change", () => {
+      updateDialectSetting(isaanToggle.checked, true);
+    });
+
+    modelPresetSelect.addEventListener("change", () => {
+      updateModelSetting(modelPresetSelect.value, true);
+    });
+
+    applyTranslations();
     refreshHealth();
+    refreshDialectSettings();
+    refreshModelSettings();
+    refreshContextState();
   </script>
 </body>
 </html>

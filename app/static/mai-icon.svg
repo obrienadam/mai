@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Mai icon">
+  <defs>
+    <linearGradient id="maiBubbleGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8C46" />
+      <stop offset="52%" stop-color="#FF525E" />
+      <stop offset="100%" stop-color="#E62270" />
+    </linearGradient>
+  </defs>
+  <!-- Clean squircle chat bubble with simplified single-tone tail -->
+  <path
+    d="M18 5H42C49.732 5 56 11.268 56 19V39C56 46.2 56.9 50.8 59.5 54.6C60.45 56.0 59.05 57.9 57.35 57.45C51.9 56.0 47.0 54.6 43.3 53H18C10.268 53 4 46.732 4 39V19C4 11.268 10.268 5 18 5Z"
+    fill="url(#maiBubbleGrad)"
+  />
+  <!-- Bold bespoke Thai ม (Mo Ma), optically centered & decoupled from bubble tail -->
+  <g stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="21.0" cy="20.2" r="4.2" />
+    <path d="M25.2 20.2V37.6A4.2 4.2 0 1 1 21.0 33.4C26.0 33.4 30.8 41.8 42.0 41.8V16.0" />
+  </g>
+</svg>

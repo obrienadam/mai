@@ -1,5 +1,6 @@
 """Gemini Flash translation engine and cultural explanation service."""
 
+from dataclasses import dataclass
 from enum import Enum
 import logging
 from typing import Literal
@@ -9,10 +10,16 @@ from google.genai import types
 from google.genai.errors import APIError
 from pydantic import BaseModel, Field, ValidationError
 
+from app.context import ChatTurn, format_turn_line
 from app.prompts import (
+    CONTEXT_SUMMARY_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
     EXPLAIN_SYSTEM_PROMPT_EN,
     EXPLAIN_SYSTEM_PROMPT_TH,
+    ISAAN_EN_TO_TH_ADDENDUM,
+    ISAAN_EXPLAIN_ADDENDUM_EN,
+    ISAAN_EXPLAIN_ADDENDUM_TH,
+    ISAAN_TH_TO_EN_ADDENDUM,
     TH_TO_EN_SYSTEM_PROMPT,
 )
 
@@ -24,6 +31,55 @@ class TranslationDirection(str, Enum):
 
     EN_TO_TH = "EN_TO_TH"
     TH_TO_EN = "TH_TO_EN"
+
+
+ModelPresetId = Literal["fast", "balanced", "quality"]
+
+
+@dataclass(frozen=True)
+class ModelPreset:
+    """Named runtime Gemini model & thinking-level preset."""
+
+    id: ModelPresetId
+    model: str
+    thinking_level: str | None
+    label_en: str
+    label_th: str
+
+
+MODEL_PRESETS: tuple[ModelPreset, ...] = (
+    ModelPreset(
+        id="fast",
+        model="gemini-3.5-flash-lite",
+        thinking_level=None,
+        label_en="Fast (3.5 Flash-Lite)",
+        label_th="เร็ว (3.5 Flash-Lite)",
+    ),
+    ModelPreset(
+        id="balanced",
+        model="gemini-3.5-flash",
+        thinking_level="minimal",
+        label_en="Balanced (3.5 Flash)",
+        label_th="สมดุล (3.5 Flash)",
+    ),
+    ModelPreset(
+        id="quality",
+        model="gemini-3.8-flash",
+        thinking_level="low",
+        label_en="High Quality (3.8 Flash)",
+        label_th="คุณภาพสูง (3.8 Flash)",
+    ),
+)
+MODEL_PRESET_MAP: dict[str, ModelPreset] = {p.id: p for p in MODEL_PRESETS}
+
+
+def infer_preset_for_model(model: str) -> ModelPresetId | None:
+    """Return the preset ID matching ``model``, or ``None`` for a custom model."""
+    cleaned = model.strip().lower()
+    for preset in MODEL_PRESETS:
+        if preset.model.lower() == cleaned:
+            return preset.id
+    return None
 
 
 class GeminiTranslationSchema(BaseModel):
@@ -64,6 +120,27 @@ def _clean_optional_text(value: str | None) -> str | None:
     return stripped or None
 
 
+def format_contextual_input(
+    text: str,
+    context: str | None = None,
+    sender_name: str | None = None,
+) -> str:
+    """Format message input with optional disambiguation context delimiters.
+
+    Returns ``text`` unchanged when ``context`` is ``None`` or blank.
+    """
+    if not context or not context.strip():
+        return text
+    speaker_prefix = (
+        f"{sender_name.strip()}: " if sender_name and sender_name.strip() else ""
+    )
+    return (
+        f"{context.strip()}\n\n"
+        "[CURRENT MESSAGE TO TRANSLATE ONLY]\n"
+        f"{speaker_prefix}{text}"
+    )
+
+
 class MaiTranslator:
     """Async wrapper around ``google-genai`` for contextual translation and coaching."""
 
@@ -72,6 +149,7 @@ class MaiTranslator:
         api_key: str,
         model: str = "gemini-3.5-flash-lite",
         timeout_ms: int = 15000,
+        thinking_level: str | None = None,
     ) -> None:
         """Initialize the Gemini GenAI client and model configuration."""
         self._client = genai.Client(
@@ -79,33 +157,93 @@ class MaiTranslator:
             http_options=types.HttpOptions(timeout=timeout_ms),
         )
         self._model = model
+        self._thinking_config = self._build_thinking_config(thinking_level)
+
+    @staticmethod
+    def _build_thinking_config(
+        thinking_level: str | None,
+    ) -> types.ThinkingConfig | None:
+        """Build a Gemini ``ThinkingConfig`` when a thinking level is configured."""
+        if not thinking_level or not thinking_level.strip():
+            return None
+        level = types.ThinkingLevel[thinking_level.strip().upper()]
+        return types.ThinkingConfig(thinking_level=level)
+
+    def _resolve_model_and_thinking(
+        self,
+        model: str | None = None,
+        thinking_level: str | None = None,
+        use_override_thinking: bool = False,
+    ) -> tuple[str, types.ThinkingConfig | None]:
+        """Resolve effective model and thinking config for a single API call."""
+        effective_model = model.strip() if model and model.strip() else self._model
+        if use_override_thinking:
+            effective_thinking = self._build_thinking_config(thinking_level)
+        elif thinking_level is not None:
+            effective_thinking = self._build_thinking_config(thinking_level)
+        elif model is not None and effective_model != self._model:
+            effective_thinking = None
+        else:
+            effective_thinking = self._thinking_config
+        return effective_model, effective_thinking
 
     async def translate(
         self,
         text: str,
         direction: TranslationDirection,
+        *,
+        context: str | None = None,
+        sender_name: str | None = None,
+        isaan_mode: bool = False,
+        model: str | None = None,
+        thinking_level: str | None = None,
+        use_override_thinking: bool = False,
     ) -> TranslationResult:
         """Translate a message between Thai and English with cultural nuance.
+
+        When ``isaan_mode=True``, activates Isaan (Northeastern Thai / ภาษาอีสาน)
+        dialect recognition (TH -> EN) and Isaan dialect output (EN -> TH).
 
         Falls back gracefully to returning the original text with ``is_fallback=True``
         when Gemini returns an API error, rate limit, or malformed payload.
         """
-        system_instruction = (
-            TH_TO_EN_SYSTEM_PROMPT
-            if direction == TranslationDirection.TH_TO_EN
-            else EN_TO_TH_SYSTEM_PROMPT
+        if direction == TranslationDirection.TH_TO_EN:
+            system_instruction = (
+                f"{TH_TO_EN_SYSTEM_PROMPT}{ISAAN_TH_TO_EN_ADDENDUM}"
+                if isaan_mode
+                else TH_TO_EN_SYSTEM_PROMPT
+            )
+        else:
+            system_instruction = (
+                f"{EN_TO_TH_SYSTEM_PROMPT}{ISAAN_EN_TO_TH_ADDENDUM}"
+                if isaan_mode
+                else EN_TO_TH_SYSTEM_PROMPT
+            )
+        contents = format_contextual_input(
+            text,
+            context=context,
+            sender_name=sender_name,
+        )
+
+        effective_model, effective_thinking = self._resolve_model_and_thinking(
+            model=model,
+            thinking_level=thinking_level,
+            use_override_thinking=use_override_thinking,
         )
 
         try:
+            config_kwargs: dict[str, object] = {
+                "system_instruction": system_instruction,
+                "response_mime_type": "application/json",
+                "response_schema": GeminiTranslationSchema,
+                "temperature": 0.3,
+            }
+            if effective_thinking is not None:
+                config_kwargs["thinking_config"] = effective_thinking
             response = await self._client.aio.models.generate_content(
-                model=self._model,
-                contents=text,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    response_schema=GeminiTranslationSchema,
-                    temperature=0.3,
-                ),
+                model=effective_model,
+                contents=contents,
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             raw_output = response.text
             if not raw_output or not raw_output.strip():
@@ -150,22 +288,49 @@ class MaiTranslator:
         self,
         text: str,
         requester_lang: Literal["en", "th"],
+        *,
+        context: str | None = None,
+        isaan_mode: bool = False,
+        model: str | None = None,
+        thinking_level: str | None = None,
+        use_override_thinking: bool = False,
     ) -> str:
         """Explain cultural nuance, idioms, or subtext directly to the requester."""
-        system_instruction = (
-            EXPLAIN_SYSTEM_PROMPT_EN
-            if requester_lang == "en"
-            else EXPLAIN_SYSTEM_PROMPT_TH
+        if requester_lang == "en":
+            system_instruction = (
+                f"{EXPLAIN_SYSTEM_PROMPT_EN}{ISAAN_EXPLAIN_ADDENDUM_EN}"
+                if isaan_mode
+                else EXPLAIN_SYSTEM_PROMPT_EN
+            )
+        else:
+            system_instruction = (
+                f"{EXPLAIN_SYSTEM_PROMPT_TH}{ISAAN_EXPLAIN_ADDENDUM_TH}"
+                if isaan_mode
+                else EXPLAIN_SYSTEM_PROMPT_TH
+            )
+        contents = (
+            f"{context.strip()}\n\n[PHRASE OR MESSAGE TO EXPLAIN]\n{text}"
+            if context and context.strip()
+            else text
+        )
+
+        effective_model, effective_thinking = self._resolve_model_and_thinking(
+            model=model,
+            thinking_level=thinking_level,
+            use_override_thinking=use_override_thinking,
         )
 
         try:
+            config_kwargs: dict[str, object] = {
+                "system_instruction": system_instruction,
+                "temperature": 0.4,
+            }
+            if effective_thinking is not None:
+                config_kwargs["thinking_config"] = effective_thinking
             response = await self._client.aio.models.generate_content(
-                model=self._model,
-                contents=text,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=0.4,
-                ),
+                model=effective_model,
+                contents=contents,
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             explanation = (response.text or "").strip()
             if not explanation:
@@ -193,3 +358,46 @@ class MaiTranslator:
             "⚠️ Sorry, I couldn't generate an explanation right now due to a "
             "temporary AI service error. Please try again in a moment."
         )
+
+    async def summarize_context(
+        self,
+        existing_summary: str | None,
+        turns: list[ChatTurn],
+    ) -> str | None:
+        """Compress recent turns into a compact Tier-2 relationship/topic profile."""
+        if not turns:
+            return existing_summary
+
+        turn_lines = [format_turn_line(turn) for turn in turns]
+
+        parts: list[str] = []
+        if existing_summary and existing_summary.strip():
+            parts.append(f"[EXISTING SUMMARY]\n{existing_summary.strip()}")
+        parts.append("[RECENT TURNS]\n" + "\n".join(turn_lines))
+        contents = "\n\n".join(parts)
+
+        try:
+            config_kwargs: dict[str, object] = {
+                "system_instruction": CONTEXT_SUMMARY_SYSTEM_PROMPT,
+                "temperature": 0.2,
+            }
+            if self._thinking_config is not None:
+                config_kwargs["thinking_config"] = self._thinking_config
+            response = await self._client.aio.models.generate_content(
+                model=self._model,
+                contents=contents,
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
+            summary = (response.text or "").strip()
+            if summary:
+                return summary
+        except APIError as exc:
+            logger.warning(
+                "Gemini API error during context summarization (status=%s): %s",
+                getattr(exc, "code", "unknown"),
+                exc,
+            )
+        except Exception:
+            logger.exception("Unexpected error during context summarization.")
+
+        return existing_summary

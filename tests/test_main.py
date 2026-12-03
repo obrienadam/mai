@@ -24,6 +24,7 @@ class ApiTest(parameterized.TestCase):
         self.mock_translator = mock.MagicMock()
         self.mock_translator.translate = mock.AsyncMock()
         self.mock_translator.explain = mock.AsyncMock()
+        self.mock_translator.summarize_context = mock.AsyncMock(return_value=None)
 
         self.settings_patcher = mock.patch(
             "app.main.get_settings", return_value=self.settings
@@ -58,8 +59,24 @@ class ApiTest(parameterized.TestCase):
 
         self.assertEqual(resp.status_code, 200)
         self.assertIn("text/html", resp.headers["content-type"])
-        self.assertIn("Mai — Manual Test Console", resp.text)
-        self.assertIn("/api/test", resp.text)
+        self.assertIn("Mai — Cultural and Contextually Aware Translator", resp.text)
+        self.assertIn("/static/mai-logo.svg", resp.text)
+        self.assertIn("/static/mai-icon.svg", resp.text)
+        self.assertIn("/api/web", resp.text)
+        self.assertIn("/api/context", resp.text)
+        self.assertIn("target-lang-select", resp.text)
+        self.assertIn("model-preset-select", resp.text)
+        self.assertIn("/api/model", resp.text)
+        self.assertIn('data-ui-lang="th"', resp.text)
+        self.assertIn("URLSearchParams", resp.text)
+        self.assertIn("100dvh", resp.text)
+        self.assertIn("extractCopyableText", resp.text)
+        self.assertIn("context-drawer", resp.text)
+        self.assertIn("new-chat-btn", resp.text)
+        self.assertNotIn("Group mode", resp.text)
+        self.assertNotIn("Context only", resp.text)
+        self.assertNotIn("chat-id-input", resp.text)
+        self.assertNotIn("sender-name-input", resp.text)
 
     @parameterized.named_parameters(
         dict(
@@ -296,6 +313,466 @@ class ApiTest(parameterized.TestCase):
             resp = client.post(endpoint, json={"body": "   "})
 
         self.assertEqual(resp.status_code, 400)
+
+    def test_passive_group_chatter_builds_context_and_reset_clears(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="Awesome!",
+            cultural_note=None,
+            tone="enthusiastic",
+        )
+
+        with TestClient(app) as client:
+            chatter = client.post(
+                "/api/message",
+                json={
+                    "body": "I just got promoted today!",
+                    "is_group": True,
+                    "chat_id": "group-123@g.us",
+                    "sender_id": "u1",
+                    "sender_name": "Alex",
+                    "timestamp": 1000.0,
+                },
+            )
+            self.assertEqual(chatter.status_code, 200)
+            self.assertFalse(chatter.json()["should_reply"])
+
+            translated = client.post(
+                "/api/message",
+                json={
+                    "body": "@Mai เยี่ยม",
+                    "is_group": True,
+                    "chat_id": "group-123@g.us",
+                    "sender_id": "u2",
+                    "sender_name": "Ploy",
+                    "timestamp": 1010.0,
+                },
+            )
+            self.assertEqual(translated.status_code, 200)
+            self.assertEqual(translated.json()["reply_text"], "Awesome!")
+
+            call_kwargs = self.mock_translator.translate.await_args.kwargs
+            self.assertIn("I just got promoted today!", call_kwargs["context"])
+            self.assertEqual(call_kwargs["sender_name"], "Ploy")
+
+            reset_resp = client.post(
+                "/api/context/reset",
+                json={"chat_id": "group-123@g.us"},
+            )
+            self.assertEqual(reset_resp.status_code, 200)
+            self.assertEqual(
+                reset_resp.json(),
+                {"status": "ok", "cleared_chat_id": "group-123@g.us"},
+            )
+
+            # After reset, prior chatter is gone.
+            self.mock_translator.translate.reset_mock()
+            after_reset = client.post(
+                "/api/message",
+                json={
+                    "body": "@Mai ได้",
+                    "is_group": True,
+                    "chat_id": "group-123@g.us",
+                    "sender_id": "u2",
+                    "sender_name": "Ploy",
+                    "timestamp": 1020.0,
+                },
+            )
+            self.assertEqual(after_reset.status_code, 200)
+            self.assertNotIn("context", self.mock_translator.translate.await_args.kwargs)
+
+    def test_bare_swipe_reply_does_not_self_quote_into_context(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="กินข้าวกลางวันหรือยัง",
+            cultural_note=None,
+            tone="caring",
+        )
+
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/message",
+                json={
+                    "body": "@ใหม่",
+                    "quoted_text": "Did you eat lunch?",
+                    "is_group": True,
+                    "chat_id": "group-456@g.us",
+                    "sender_id": "u2",
+                    "timestamp": 2000.0,
+                },
+            )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("context", self.mock_translator.translate.await_args.kwargs)
+
+    def test_isaan_chat_toggle_per_chat_isolation_and_propagation(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="คึดฮอดหลายเด้อ!",
+            cultural_note=None,
+            tone="affectionate",
+        )
+        self.mock_translator.explain.return_value = "Isaan explanation"
+
+        with TestClient(app) as client:
+            # Default is OFF.
+            status_before = client.get("/api/dialect", params={"chat_id": "group-a@g.us"})
+            self.assertEqual(status_before.status_code, 200)
+            self.assertFalse(status_before.json()["isaan_mode"])
+
+            # Enable Isaan in group-a via chat command.
+            enable_resp = client.post(
+                "/api/message",
+                json={
+                    "body": "@Mai isaan on",
+                    "is_group": True,
+                    "chat_id": "group-a@g.us",
+                },
+            )
+            self.assertEqual(enable_resp.status_code, 200)
+            enable_data = enable_resp.json()
+            self.assertTrue(enable_data["should_reply"])
+            self.assertEqual(enable_data["command"], "ISAAN")
+            self.assertTrue(enable_data["isaan_mode"])
+            self.assertIn("now ON", enable_data["reply_text"])
+
+            # Translation in group-a receives isaan_mode=True.
+            tr_a = client.post(
+                "/api/message",
+                json={
+                    "body": "@ใหม่ Miss you so much!",
+                    "is_group": True,
+                    "chat_id": "group-a@g.us",
+                },
+            )
+            self.assertEqual(tr_a.status_code, 200)
+            self.assertTrue(tr_a.json()["isaan_mode"])
+            self.assertTrue(
+                self.mock_translator.translate.await_args.kwargs.get("isaan_mode")
+            )
+
+            # Explain in group-a also receives isaan_mode=True.
+            ex_a = client.post(
+                "/api/message",
+                json={
+                    "body": "@Mai explain คึดฮอดเด้อ",
+                    "is_group": True,
+                    "chat_id": "group-a@g.us",
+                },
+            )
+            self.assertEqual(ex_a.status_code, 200)
+            self.assertTrue(ex_a.json()["isaan_mode"])
+            self.assertTrue(
+                self.mock_translator.explain.await_args.kwargs.get("isaan_mode")
+            )
+
+            # Other chat (group-b) remains OFF (per-chat isolation).
+            self.mock_translator.translate.reset_mock()
+            tr_b = client.post(
+                "/api/message",
+                json={
+                    "body": "@ใหม่ Miss you so much!",
+                    "is_group": True,
+                    "chat_id": "group-b@g.us",
+                },
+            )
+            self.assertEqual(tr_b.status_code, 200)
+            self.assertFalse(tr_b.json()["isaan_mode"])
+            self.assertNotIn(
+                "isaan_mode", self.mock_translator.translate.await_args.kwargs
+            )
+
+            # Disable in group-a using Thai command.
+            disable_resp = client.post(
+                "/api/message",
+                json={
+                    "body": "@ใหม่ อีสาน ปิด",
+                    "is_group": True,
+                    "chat_id": "group-a@g.us",
+                },
+            )
+            self.assertEqual(disable_resp.status_code, 200)
+            disable_data = disable_resp.json()
+            self.assertEqual(disable_data["command"], "ISAAN")
+            self.assertEqual(disable_data["output_lang"], "th")
+            self.assertFalse(disable_data["isaan_mode"])
+            self.assertIn("ปิดโหมดภาษาอีสาน", disable_data["reply_text"])
+
+    def test_dialect_api_endpoints_and_per_request_override(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="Have you eaten yet?",
+            cultural_note="Isaan expression.",
+            tone="caring",
+        )
+
+        with TestClient(app) as client:
+            # Toggle globally via REST API.
+            post_resp = client.post("/api/dialect", json={"enabled": True})
+            self.assertEqual(post_resp.status_code, 200)
+            self.assertTrue(post_resp.json()["isaan_mode"])
+
+            get_resp = client.get("/api/dialect")
+            self.assertEqual(get_resp.status_code, 200)
+            self.assertTrue(get_resp.json()["isaan_mode"])
+
+            # Explicit isaan_mode=False overrides global True for a single request.
+            override_resp = client.post(
+                "/api/test",
+                json={"body": "@Mai กินข้าวยัง", "isaan_mode": False},
+            )
+            self.assertEqual(override_resp.status_code, 200)
+            self.assertFalse(override_resp.json()["isaan_mode"])
+            self.assertNotIn(
+                "isaan_mode", self.mock_translator.translate.await_args.kwargs
+            )
+
+            # Manual console HTML exposes the Isaan dialect toggle and endpoint.
+            html_resp = client.get("/")
+            self.assertEqual(html_resp.status_code, 200)
+            self.assertIn("isaan-toggle", html_resp.text)
+            self.assertIn("/api/dialect", html_resp.text)
+
+    def test_quoted_swipe_reply_preserves_original_speaker_and_context_endpoint(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="ทานข้าวกลางวันหรือยังนะ",
+            cultural_note=None,
+            tone="caring",
+        )
+
+        with TestClient(app) as client:
+            client.post(
+                "/api/message",
+                json={
+                    "body": "Did you eat lunch?",
+                    "is_group": True,
+                    "chat_id": "group-quote@g.us",
+                    "sender_id": "alice",
+                    "sender_name": "Alice",
+                    "timestamp": 1000.0,
+                },
+            )
+            reply = client.post(
+                "/api/message",
+                json={
+                    "body": "@ใหม่",
+                    "quoted_text": "Did you eat lunch?",
+                    "is_group": True,
+                    "chat_id": "group-quote@g.us",
+                    "sender_id": "bob",
+                    "sender_name": "Bob",
+                    "timestamp": 1010.0,
+                },
+            )
+            self.assertEqual(reply.status_code, 200)
+
+            ctx = client.get(
+                "/api/context",
+                params={"chat_id": "group-quote@g.us", "now": 1015.0},
+            )
+            self.assertEqual(ctx.status_code, 200)
+            data = ctx.json()
+            self.assertEqual(data["turn_count"], 1)
+            self.assertEqual(data["substantive_count"], 1)
+            self.assertEqual(data["turns"][0]["sender_name"], "Alice")
+            self.assertEqual(
+                data["turns"][0]["translated_text"], "ทานข้าวกลางวันหรือยังนะ"
+            )
+
+    def test_api_key_enforcement_and_payload_length_limit(self) -> None:
+        self.settings.mai_api_key = "super-secret-key"
+        with TestClient(app) as client:
+            unauth = client.get("/api/dialect")
+            self.assertEqual(unauth.status_code, 401)
+
+            wrong = client.get("/api/dialect", headers={"X-API-Key": "wrong"})
+            self.assertEqual(wrong.status_code, 401)
+
+            authed = client.get(
+                "/api/dialect", headers={"X-API-Key": "super-secret-key"}
+            )
+            self.assertEqual(authed.status_code, 200)
+
+            too_long = client.post(
+                "/api/message",
+                json={"body": "x" * 4001},
+                headers={"X-API-Key": "super-secret-key"},
+            )
+            self.assertEqual(too_long.status_code, 422)
+
+    def test_static_vector_logo_and_favicon_assets_served(self) -> None:
+        with TestClient(app) as client:
+            for path in (
+                "/static/mai-logo.svg",
+                "/static/mai-icon.svg",
+                "/static/mai-logo-mono.svg",
+                "/favicon.ico",
+            ):
+                resp = client.get(path)
+                self.assertEqual(resp.status_code, 200, msg=f"Failed for {path}")
+                self.assertIn("svg", resp.headers.get("content-type", ""))
+                self.assertIn("<svg", resp.text)
+
+    def test_structured_web_api_modes_and_menu_options(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="Awesome!",
+            cultural_note=None,
+            tone="enthusiastic",
+        )
+        self.mock_translator.explain.return_value = "Explanation of rain check."
+
+        with TestClient(app) as client:
+            # 1. Context-only mode records turn silently without calling Gemini.
+            ctx_only = client.post(
+                "/api/web",
+                json={
+                    "text": "I just got promoted today!",
+                    "mode": "context",
+                    "chat_id": "web-session",
+                    "sender_id": "alex",
+                    "sender_name": "Alex",
+                    "timestamp": 5000.0,
+                },
+            )
+            self.assertEqual(ctx_only.status_code, 200)
+            self.assertFalse(ctx_only.json()["should_reply"])
+            self.mock_translator.translate.assert_not_awaited()
+
+            # 2. Translate mode translates plain text (even command words like "help"!)
+            # without WhatsApp command parsing, using recorded context & Isaan mode.
+            tr_resp = client.post(
+                "/api/web",
+                json={
+                    "text": "help",
+                    "mode": "translate",
+                    "target_lang": "th",
+                    "chat_id": "web-session",
+                    "sender_id": "ploy",
+                    "sender_name": "Ploy",
+                    "timestamp": 5010.0,
+                    "isaan_mode": True,
+                },
+            )
+            self.assertEqual(tr_resp.status_code, 200)
+            tr_data = tr_resp.json()
+            self.assertTrue(tr_data["should_reply"])
+            self.assertEqual(tr_data["command"], "TRANSLATE")
+            self.assertEqual(tr_data["direction"], "EN_TO_TH")
+            self.assertEqual(tr_data["output_lang"], "th")
+            self.assertTrue(tr_data["isaan_mode"])
+            call_kwargs = self.mock_translator.translate.await_args.kwargs
+            self.assertIn("I just got promoted today!", call_kwargs["context"])
+            self.assertTrue(call_kwargs["isaan_mode"])
+
+            # 3. Explain mode with auto language explains English phrase in Thai.
+            ex_resp = client.post(
+                "/api/web",
+                json={
+                    "text": "rain check",
+                    "mode": "explain",
+                    "target_lang": "auto",
+                    "chat_id": "web-session",
+                    "timestamp": 5020.0,
+                },
+            )
+            self.assertEqual(ex_resp.status_code, 200)
+            ex_data = ex_resp.json()
+            self.assertEqual(ex_data["command"], "EXPLAIN")
+            self.assertEqual(ex_data["output_lang"], "th")
+            self.assertEqual(ex_data["reply_text"], "Explanation of rain check.")
+
+            # 4. Quote-only explain (empty text, quoted_text present) succeeds.
+            quote_ex = client.post(
+                "/api/web",
+                json={
+                    "text": "",
+                    "quoted_text": "กินข้าวยัง",
+                    "mode": "explain",
+                    "target_lang": "auto",
+                },
+            )
+            self.assertEqual(quote_ex.status_code, 200)
+            self.assertEqual(quote_ex.json()["output_lang"], "en")
+            self.assertEqual(quote_ex.json()["payload"], "กินข้าวยัง")
+
+            # 5. Empty text + empty quote returns 400.
+            empty_resp = client.post("/api/web", json={"text": "   "})
+            self.assertEqual(empty_resp.status_code, 400)
+
+    def test_runtime_model_selector_api_and_chat_commands(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="สวัสดี",
+            cultural_note=None,
+            tone="warm",
+        )
+
+        with TestClient(app) as client:
+            # 1. Default inferred from Settings (gemini-3.5-flash-lite -> fast).
+            initial = client.get("/api/model?chat_id=chat-a")
+            self.assertEqual(initial.status_code, 200)
+            init_data = initial.json()
+            self.assertEqual(init_data["preset"], "fast")
+            self.assertEqual(init_data["model"], "gemini-3.5-flash-lite")
+            self.assertEqual(len(init_data["presets"]), 3)
+
+            # 2. Switch chat-a to balanced via POST /api/model; chat-b stays fast.
+            updated = client.post(
+                "/api/model",
+                json={"preset": "balanced", "chat_id": "chat-a"},
+            )
+            self.assertEqual(updated.status_code, 200)
+            self.assertEqual(updated.json()["preset"], "balanced")
+            self.assertEqual(updated.json()["model"], "gemini-3.5-flash")
+            self.assertEqual(updated.json()["thinking_level"], "minimal")
+
+            other = client.get("/api/model?chat_id=chat-b")
+            self.assertEqual(other.json()["preset"], "fast")
+
+            # 3. Web request on chat-a uses balanced (gemini-3.5-flash + minimal).
+            web_resp = client.post(
+                "/api/web",
+                json={"text": "Hello!", "chat_id": "chat-a"},
+            )
+            self.assertEqual(web_resp.status_code, 200)
+            self.assertEqual(web_resp.json()["model_preset"], "balanced")
+            self.assertEqual(web_resp.json()["model"], "gemini-3.5-flash")
+            kwargs = self.mock_translator.translate.await_args.kwargs
+            self.assertEqual(kwargs["model"], "gemini-3.5-flash")
+            self.assertEqual(kwargs["thinking_level"], "minimal")
+            self.assertTrue(kwargs["use_override_thinking"])
+
+            # 4. WhatsApp @Mai model quality switches chat-b to gemini-3.8-flash.
+            cmd_resp = client.post(
+                "/api/message",
+                json={
+                    "body": "@Mai model quality",
+                    "is_group": True,
+                    "chat_id": "chat-b",
+                },
+            )
+            self.assertEqual(cmd_resp.status_code, 200)
+            self.assertEqual(cmd_resp.json()["command"], "MODEL")
+            self.assertEqual(cmd_resp.json()["model_preset"], "quality")
+            self.assertEqual(cmd_resp.json()["model"], "gemini-3.8-flash")
+            self.assertIn("High Quality", cmd_resp.json()["reply_text"])
+
+            # 5. Subsequent message on chat-b translates with gemini-3.8-flash + low.
+            msg_resp = client.post(
+                "/api/message",
+                json={
+                    "body": "@Mai Hello!",
+                    "is_group": True,
+                    "chat_id": "chat-b",
+                },
+            )
+            self.assertEqual(msg_resp.status_code, 200)
+            self.assertEqual(msg_resp.json()["model_preset"], "quality")
+            kwargs_b = self.mock_translator.translate.await_args.kwargs
+            self.assertEqual(kwargs_b["model"], "gemini-3.8-flash")
+            self.assertEqual(kwargs_b["thinking_level"], "low")
+
+            # 6. Invalid model_preset on /api/web returns 400.
+            bad_resp = client.post(
+                "/api/web",
+                json={"text": "Hello!", "model_preset": "nonexistent"},
+            )
+            self.assertEqual(bad_resp.status_code, 400)
 
 
 if __name__ == "__main__":

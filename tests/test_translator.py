@@ -8,16 +8,23 @@ from absl.testing import absltest
 from absl.testing import parameterized
 from google.genai.errors import APIError
 
+from app.context import ChatTurn
 from app.prompts import (
+    CONTEXT_SUMMARY_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
     EXPLAIN_SYSTEM_PROMPT_EN,
     EXPLAIN_SYSTEM_PROMPT_TH,
+    ISAAN_EN_TO_TH_ADDENDUM,
+    ISAAN_EXPLAIN_ADDENDUM_EN,
+    ISAAN_EXPLAIN_ADDENDUM_TH,
+    ISAAN_TH_TO_EN_ADDENDUM,
     TH_TO_EN_SYSTEM_PROMPT,
 )
 from app.translator import (
     GeminiTranslationSchema,
     MaiTranslator,
     TranslationDirection,
+    format_contextual_input,
 )
 
 
@@ -62,6 +69,11 @@ class TranslatorTest(parameterized.TestCase):
             EN_TO_TH_SYSTEM_PROMPT,
             EXPLAIN_SYSTEM_PROMPT_EN,
             EXPLAIN_SYSTEM_PROMPT_TH,
+            CONTEXT_SUMMARY_SYSTEM_PROMPT,
+            ISAAN_TH_TO_EN_ADDENDUM,
+            ISAAN_EN_TO_TH_ADDENDUM,
+            ISAAN_EXPLAIN_ADDENDUM_EN,
+            ISAAN_EXPLAIN_ADDENDUM_TH,
         ):
             self.assertNotIn("Adam", prompt)
             self.assertNotIn("อดัม", prompt)
@@ -215,6 +227,203 @@ class TranslatorTest(parameterized.TestCase):
         reply = asyncio.run(self.translator.explain("test", lang))  # type: ignore[arg-type]
 
         self.assertIn(expected_substring, reply)
+
+    def test_format_contextual_input(self) -> None:
+        self.assertEqual(format_contextual_input("ได้", context=None), "ได้")
+        self.assertEqual(format_contextual_input("ได้", context="   "), "ได้")
+        formatted = format_contextual_input(
+            "ได้",
+            context="[RECENT CONVERSATION CONTEXT]\n- Friend: Promise?",
+            sender_name="Nong",
+        )
+        self.assertIn("[CURRENT MESSAGE TO TRANSLATE ONLY]", formatted)
+        self.assertIn("Nong: ได้", formatted)
+
+    def test_translate_with_context_and_sender_name(self) -> None:
+        self.generate_content.return_value = SimpleNamespace(
+            text='{"translated_text": "Awesome!", "cultural_note": null, "tone": "enthusiastic"}'
+        )
+
+        result = asyncio.run(
+            self.translator.translate(
+                "เยี่ยม",
+                TranslationDirection.TH_TO_EN,
+                context="[RECENT CONVERSATION CONTEXT]\n- Friend: I got promoted!",
+                sender_name="Beam",
+            )
+        )
+
+        self.assertEqual(result.translated_text, "Awesome!")
+        sent_contents = self.generate_content.await_args.kwargs["contents"]
+        self.assertIn("[RECENT CONVERSATION CONTEXT]", sent_contents)
+        self.assertIn("[CURRENT MESSAGE TO TRANSLATE ONLY]\nBeam: เยี่ยม", sent_contents)
+
+    def test_explain_with_context(self) -> None:
+        self.generate_content.return_value = SimpleNamespace(text="Explanation here.")
+
+        reply = asyncio.run(
+            self.translator.explain(
+                "เฉยๆ",
+                "en",
+                context="[RECENT CONVERSATION CONTEXT]\n- Friend: Thai or sushi?",
+            )
+        )
+
+        self.assertEqual(reply, "Explanation here.")
+        sent_contents = self.generate_content.await_args.kwargs["contents"]
+        self.assertIn("[RECENT CONVERSATION CONTEXT]", sent_contents)
+        self.assertIn("[PHRASE OR MESSAGE TO EXPLAIN]\nเฉยๆ", sent_contents)
+
+    def test_summarize_context_success_and_error_fallback(self) -> None:
+        turns = [
+            ChatTurn(
+                sender_id="u1",
+                sender_name="Alex",
+                text="How was work?",
+                timestamp=100.0,
+            ),
+            ChatTurn(
+                sender_id="u2",
+                sender_name="Ploy",
+                text="เหนื่อยมากเลย",
+                timestamp=110.0,
+                translated_text="So tired!",
+            ),
+        ]
+        self.generate_content.return_value = SimpleNamespace(
+            text="  - Warm friends checking in after work.  "
+        )
+        summary = asyncio.run(self.translator.summarize_context(None, turns))
+        self.assertEqual(summary, "- Warm friends checking in after work.")
+        config = self.generate_content.await_args.kwargs["config"]
+        self.assertEqual(config.system_instruction, CONTEXT_SUMMARY_SYSTEM_PROMPT)
+
+        # On API error, existing summary is preserved gracefully.
+        self.generate_content.side_effect = _FakeAPIError(code=500, message="Server error")
+        preserved = asyncio.run(
+            self.translator.summarize_context("- Existing summary.", turns)
+        )
+        self.assertEqual(preserved, "- Existing summary.")
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="isaan_th_to_en",
+            direction=TranslationDirection.TH_TO_EN,
+            text="คึดฮอดหลายเด้อ",
+            expected_prompt=f"{TH_TO_EN_SYSTEM_PROMPT}{ISAAN_TH_TO_EN_ADDENDUM}",
+            raw_json='{"translated_text": "Miss you so much!", "cultural_note": "Isaan expression of deep affection.", "tone": "warm"}',
+        ),
+        dict(
+            testcase_name="isaan_en_to_th",
+            direction=TranslationDirection.EN_TO_TH,
+            text="Miss you so much!",
+            expected_prompt=f"{EN_TO_TH_SYSTEM_PROMPT}{ISAAN_EN_TO_TH_ADDENDUM}",
+            raw_json='{"translated_text": "คึดฮอดหลายเด้อ!", "cultural_note": null, "tone": "affectionate"}',
+        ),
+    )
+    def test_translate_with_isaan_mode_appends_dialect_addendum(
+        self,
+        direction: TranslationDirection,
+        text: str,
+        expected_prompt: str,
+        raw_json: str,
+    ) -> None:
+        self.generate_content.return_value = SimpleNamespace(text=raw_json)
+
+        result = asyncio.run(
+            self.translator.translate(text, direction, isaan_mode=True)
+        )
+
+        self.assertFalse(result.is_fallback)
+        config = self.generate_content.await_args.kwargs["config"]
+        self.assertEqual(config.system_instruction, expected_prompt)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="isaan_explain_en",
+            lang="en",
+            expected_prompt=f"{EXPLAIN_SYSTEM_PROMPT_EN}{ISAAN_EXPLAIN_ADDENDUM_EN}",
+        ),
+        dict(
+            testcase_name="isaan_explain_th",
+            lang="th",
+            expected_prompt=f"{EXPLAIN_SYSTEM_PROMPT_TH}{ISAAN_EXPLAIN_ADDENDUM_TH}",
+        ),
+    )
+    def test_explain_with_isaan_mode_appends_dialect_addendum(
+        self,
+        lang: str,
+        expected_prompt: str,
+    ) -> None:
+        self.generate_content.return_value = SimpleNamespace(text="Isaan nuance explanation.")
+
+        reply = asyncio.run(
+            self.translator.explain("คึดฮอดเด้อ", lang, isaan_mode=True)  # type: ignore[arg-type]
+        )
+
+        self.assertEqual(reply, "Isaan nuance explanation.")
+        config = self.generate_content.await_args.kwargs["config"]
+        self.assertEqual(config.system_instruction, expected_prompt)
+
+    def test_thinking_level_passed_to_generate_content_config(self) -> None:
+        translator = MaiTranslator(
+            api_key="test-key",
+            model="gemini-3.8-flash",
+            thinking_level="low",
+        )
+        self.generate_content.return_value = SimpleNamespace(
+            text='{"translated_text": "Sure!", "cultural_note": null, "tone": "warm"}'
+        )
+
+        result = asyncio.run(
+            translator.translate("ได้", TranslationDirection.TH_TO_EN)
+        )
+
+        self.assertFalse(result.is_fallback)
+        call_kwargs = self.generate_content.await_args.kwargs
+        self.assertEqual(call_kwargs["model"], "gemini-3.8-flash")
+        self.assertEqual(
+            call_kwargs["config"].thinking_config.thinking_level.value,
+            "LOW",
+        )
+
+    def test_per_call_model_and_thinking_override(self) -> None:
+        self.generate_content.return_value = SimpleNamespace(
+            text='{"translated_text": "Sure!", "cultural_note": null, "tone": "warm"}'
+        )
+
+        result = asyncio.run(
+            self.translator.translate(
+                "ได้",
+                TranslationDirection.TH_TO_EN,
+                model="gemini-3.5-flash",
+                thinking_level="minimal",
+                use_override_thinking=True,
+            )
+        )
+        self.assertFalse(result.is_fallback)
+        call_kwargs = self.generate_content.await_args.kwargs
+        self.assertEqual(call_kwargs["model"], "gemini-3.5-flash")
+        self.assertEqual(
+            call_kwargs["config"].thinking_config.thinking_level.value,
+            "MINIMAL",
+        )
+
+        # Overriding back to a non-thinking preset clears thinking_config cleanly.
+        self.generate_content.return_value = SimpleNamespace(text="Explanation.")
+        reply = asyncio.run(
+            self.translator.explain(
+                "เกรงใจ",
+                "en",
+                model="gemini-3.5-flash-lite",
+                thinking_level=None,
+                use_override_thinking=True,
+            )
+        )
+        self.assertEqual(reply, "Explanation.")
+        explain_kwargs = self.generate_content.await_args.kwargs
+        self.assertEqual(explain_kwargs["model"], "gemini-3.5-flash-lite")
+        self.assertIsNone(explain_kwargs["config"].thinking_config)
 
 
 if __name__ == "__main__":

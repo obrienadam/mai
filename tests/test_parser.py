@@ -530,6 +530,311 @@ class ParserTest(parameterized.TestCase):
         else:
             self.assertIsNotNone(parsed)
 
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="isaan_on_en",
+            body="@Mai isaan on",
+            expected_action="on",
+            expected_lang="en",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isan_alias_off_en",
+            body="@Mai ISAN off",
+            expected_action="off",
+            expected_lang="en",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isaan_enable_en",
+            body="@ใหม่ isaan enable",
+            expected_action="on",
+            expected_lang="en",
+            expected_handle="@ใหม่",
+        ),
+        dict(
+            testcase_name="isaan_disable_en",
+            body="@Mai isaan disable",
+            expected_action="off",
+            expected_lang="en",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isaan_toggle_en",
+            body="@Mai isaan toggle",
+            expected_action="toggle",
+            expected_lang="en",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isaan_status_bare_en",
+            body="@Mai isaan",
+            expected_action="status",
+            expected_lang="en",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isaan_status_explicit_en",
+            body="@Mai isaan status",
+            expected_action="status",
+            expected_lang="en",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isaan_on_th_spaced",
+            body="@ใหม่ อีสาน เปิด",
+            expected_action="on",
+            expected_lang="th",
+            expected_handle="@ใหม่",
+        ),
+        dict(
+            testcase_name="isaan_off_th_spaced",
+            body="@ใหม่ อีสาน ปิด",
+            expected_action="off",
+            expected_lang="th",
+            expected_handle="@ใหม่",
+        ),
+        dict(
+            testcase_name="isaan_on_th_compact",
+            body="@ใหม่ เปิดอีสาน",
+            expected_action="on",
+            expected_lang="th",
+            expected_handle="@ใหม่",
+        ),
+        dict(
+            testcase_name="isaan_off_th_compact",
+            body="@Mai ปิดอีสาน",
+            expected_action="off",
+            expected_lang="th",
+            expected_handle="@Mai",
+        ),
+        dict(
+            testcase_name="isaan_status_bare_th",
+            body="@ใหม่ อีสาน",
+            expected_action="status",
+            expected_lang="th",
+            expected_handle="@ใหม่",
+        ),
+        dict(
+            testcase_name="isaan_toggle_th",
+            body="@ใหม่ อีสาน สลับ",
+            expected_action="toggle",
+            expected_lang="th",
+            expected_handle="@ใหม่",
+        ),
+    )
+    def test_isaan_toggle_commands(
+        self,
+        body: str,
+        expected_action: str,
+        expected_lang: str,
+        expected_handle: str,
+    ) -> None:
+        parsed = parse_incoming_message(body, require_handle=True)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, CommandType.ISAAN)
+        self.assertIsNone(parsed.direction)
+        self.assertEqual(parsed.output_lang, expected_lang)
+        self.assertEqual(parsed.isaan_action, expected_action)
+        self.assertEqual(parsed.used_handle, expected_handle)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="english_sentence_starting_with_isaan",
+            body="@Mai isaan food is delicious",
+            expected_dir=TranslationDirection.EN_TO_TH,
+            expected_payload="isaan food is delicious",
+        ),
+        dict(
+            testcase_name="thai_sentence_starting_with_isaan",
+            body="@ใหม่ อีสาน แซ่บหลาย",
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_payload="อีสาน แซ่บหลาย",
+        ),
+    )
+    def test_isaan_word_in_regular_sentence_does_not_trigger_toggle(
+        self,
+        body: str,
+        expected_dir: TranslationDirection,
+        expected_payload: str,
+    ) -> None:
+        parsed = parse_incoming_message(body, require_handle=True)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, CommandType.TRANSLATE)
+        self.assertEqual(parsed.direction, expected_dir)
+        self.assertEqual(parsed.payload, expected_payload)
+        self.assertIsNone(parsed.isaan_action)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="punctuated_thai_laugh_bang",
+            body="@Mai 555!",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_payload="555!",
+        ),
+        dict(
+            testcase_name="punctuated_thai_laugh_ellipsis",
+            body="@Mai 555...",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_payload="555...",
+        ),
+        dict(
+            testcase_name="punctuated_thai_laugh_emoji",
+            body="@Mai 555😂",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_payload="555😂",
+        ),
+        dict(
+            testcase_name="phone_number_555_not_thai_laugh",
+            body="@Mai Call 555-1234",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.EN_TO_TH,
+            expected_payload="Call 555-1234",
+        ),
+        dict(
+            testcase_name="currency_555_not_thai_laugh",
+            body="@Mai It costs $555",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.EN_TO_TH,
+            expected_payload="It costs $555",
+        ),
+        dict(
+            testcase_name="mention_followed_by_comma",
+            body="@Mai, help",
+            expected_cmd=CommandType.HELP,
+            expected_dir=None,
+            expected_payload="",
+        ),
+        dict(
+            testcase_name="mention_followed_by_colon",
+            body="@Mai: กินข้าวยัง",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_payload="กินข้าวยัง",
+        ),
+        dict(
+            testcase_name="mid_message_mention_with_command",
+            body="Hey @Mai help",
+            expected_cmd=CommandType.HELP,
+            expected_dir=None,
+            expected_payload="",
+        ),
+        dict(
+            testcase_name="trailing_mention_translates_preceding_text",
+            body="กินข้าวยัง @Mai",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.TH_TO_EN,
+            expected_payload="กินข้าวยัง",
+        ),
+        dict(
+            testcase_name="french_loanword_en_route_not_stripped",
+            body="@Mai en route",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.EN_TO_TH,
+            expected_payload="en route",
+        ),
+        dict(
+            testcase_name="french_loanword_en_garde_not_stripped",
+            body="@Mai en garde!",
+            expected_cmd=CommandType.TRANSLATE,
+            expected_dir=TranslationDirection.EN_TO_TH,
+            expected_payload="en garde!",
+        ),
+    )
+    def test_qa_regression_parser_edge_cases(
+        self,
+        body: str,
+        expected_cmd: CommandType,
+        expected_dir: TranslationDirection | None,
+        expected_payload: str,
+    ) -> None:
+        parsed = parse_incoming_message(body, require_handle=True)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, expected_cmd)
+        self.assertEqual(parsed.direction, expected_dir)
+        self.assertEqual(parsed.payload, expected_payload)
+
+    def test_email_address_not_treated_as_group_mention(self) -> None:
+        self.assertIsNone(
+            parse_incoming_message("email me at foo@mai.com", require_handle=True)
+        )
+
+    def test_from_quote_flag_distinguishes_quoted_vs_inline(self) -> None:
+        quoted = parse_incoming_message("@ใหม่", quoted_text="Did you eat?")
+        assert quoted is not None
+        self.assertTrue(quoted.from_quote)
+
+        inline = parse_incoming_message("@ใหม่ Hello", quoted_text="Ignored quote")
+        assert inline is not None
+        self.assertFalse(inline.from_quote)
+
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="model_status_en",
+            body="@Mai model",
+            expected_action="status",
+            expected_lang="en",
+        ),
+        dict(
+            testcase_name="model_fast_en",
+            body="@Mai model fast",
+            expected_action="fast",
+            expected_lang="en",
+        ),
+        dict(
+            testcase_name="model_balanced_en",
+            body="@Mai model balanced",
+            expected_action="balanced",
+            expected_lang="en",
+        ),
+        dict(
+            testcase_name="model_quality_en",
+            body="@Mai model quality",
+            expected_action="quality",
+            expected_lang="en",
+        ),
+        dict(
+            testcase_name="model_status_th",
+            body="@ใหม่ โมเดล",
+            expected_action="status",
+            expected_lang="th",
+        ),
+        dict(
+            testcase_name="model_quality_th",
+            body="@ใหม่ โมเดล คุณภาพสูง",
+            expected_action="quality",
+            expected_lang="th",
+        ),
+        dict(
+            testcase_name="model_balanced_th",
+            body="@ใหม่ โมเดล สมดุล",
+            expected_action="balanced",
+            expected_lang="th",
+        ),
+    )
+    def test_model_command_parsing(
+        self, body: str, expected_action: str, expected_lang: str
+    ) -> None:
+        parsed = parse_incoming_message(body, require_handle=True)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, CommandType.MODEL)
+        self.assertEqual(parsed.model_action, expected_action)
+        self.assertEqual(parsed.output_lang, expected_lang)
+
+    def test_model_word_in_regular_sentence_still_translates(self) -> None:
+        parsed = parse_incoming_message("@Mai model airplane", require_handle=True)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, CommandType.TRANSLATE)
+        self.assertEqual(parsed.payload, "model airplane")
+
 
 if __name__ == "__main__":
     absltest.main()

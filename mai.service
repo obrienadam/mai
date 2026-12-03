@@ -14,7 +14,8 @@ User=mai
 Group=mai
 WorkingDirectory=/opt/mai-translator
 EnvironmentFile=/opt/mai-translator/.env
-ExecStart=/opt/mai-translator/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/mai-translator/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8010
 Restart=always
 RestartSec=5
 

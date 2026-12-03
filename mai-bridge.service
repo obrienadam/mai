@@ -14,6 +14,7 @@ User=mai
 Group=mai
 WorkingDirectory=/opt/mai-translator/bridge
 EnvironmentFile=/opt/mai-translator/.env
+Environment=MAI_BACKEND_URL=http://127.0.0.1:8010
 ExecStart=/usr/bin/node /opt/mai-translator/bridge/dist/index.js
 Restart=always
 RestartSec=5
