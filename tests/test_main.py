@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import app
-from app.translator import TranslationDirection, TranslationResult
+from app.translator import DecodeResult, TranslationDirection, TranslationResult
 
 
 class ApiTest(parameterized.TestCase):
@@ -24,6 +24,7 @@ class ApiTest(parameterized.TestCase):
         self.mock_translator = mock.MagicMock()
         self.mock_translator.translate = mock.AsyncMock()
         self.mock_translator.explain = mock.AsyncMock()
+        self.mock_translator.decode = mock.AsyncMock()
         self.mock_translator.summarize_context = mock.AsyncMock(return_value=None)
 
         self.settings_patcher = mock.patch(
@@ -66,6 +67,7 @@ class ApiTest(parameterized.TestCase):
         self.assertIn("/api/context", resp.text)
         self.assertIn("target-lang-select", resp.text)
         self.assertIn("model-preset-select", resp.text)
+        self.assertIn("mode-decode-btn", resp.text)
         self.assertIn("/api/model", resp.text)
         self.assertIn('data-ui-lang="th"', resp.text)
         self.assertIn("URLSearchParams", resp.text)
@@ -773,6 +775,122 @@ class ApiTest(parameterized.TestCase):
                 json={"text": "Hello!", "model_preset": "nonexistent"},
             )
             self.assertEqual(bad_resp.status_code, 400)
+
+    def test_decode_mode_floor_memory_guardrails_and_speaker_inference(self) -> None:
+        self.mock_translator.translate.return_value = TranslationResult(
+            translated_text="เดี๋ยวผมยาวแล้วค่อยไปหา",
+            cultural_note=None,
+            tone="playful",
+        )
+        self.mock_translator.decode.side_effect = [
+            DecodeResult(
+                looks_machine_translated=True,
+                confidence="high",
+                likely_thai="ผมยังยาวไม่พอ มาไม่ได้เหรอ",
+                best_reading="Your hair isn't long enough yet — can't you come?",
+                why_note="Thai pro-drop swapped your hair to my hair.",
+            ),
+            DecodeResult(
+                looks_machine_translated=True,
+                confidence="low",
+                likely_thai=None,
+                best_reading="Sentence appears truncated.",
+                alternative_readings=["Usually I'm selective"],
+                why_note="Missing predicate after 'wants to be'.",
+                clarifying_reply_th="เมื่อกี้แปลเพี้ยนนิดนึง ส่งเป็นภาษาไทยให้หน่อยได้ไหมนะ",
+            ),
+            DecodeResult(
+                looks_machine_translated=True,
+                confidence="high",
+                likely_thai="ได้",
+                best_reading="Sure, it's okay!",
+                why_note="ได้ is often rendered as bare 'may'.",
+            ),
+        ]
+
+        with TestClient(app) as client:
+            # 1. Translate EN->TH via Web UI without sender_name -> inferred as "Me".
+            tr_resp = client.post(
+                "/api/web",
+                json={
+                    "text": "Once my hair grows back :p",
+                    "mode": "translate",
+                    "target_lang": "th",
+                    "chat_id": "decode-chat",
+                    "sender_id": "web-user",
+                    "timestamp": 6000.0,
+                },
+            )
+            self.assertEqual(tr_resp.status_code, 200)
+
+            # 2. Decode with preset="fast" floors to balanced (gemini-3.5-flash, low).
+            dec_high = client.post(
+                "/api/web",
+                json={
+                    "text": "My hair isn't long enough yet, can you not come?",
+                    "mode": "decode",
+                    "chat_id": "decode-chat",
+                    "sender_id": "web-user",
+                    "model_preset": "fast",
+                    "timestamp": 6010.0,
+                },
+            )
+            self.assertEqual(dec_high.status_code, 200)
+            high_data = dec_high.json()
+            self.assertEqual(high_data["command"], "DECODE")
+            self.assertEqual(high_data["decode_confidence"], "high")
+            self.assertEqual(high_data["model"], "gemini-3.5-flash")
+            self.assertIn("Likely Thai:", high_data["reply_text"])
+            dec_kwargs = self.mock_translator.decode.await_args.kwargs
+            self.assertEqual(dec_kwargs["model"], "gemini-3.5-flash")
+            self.assertEqual(dec_kwargs["thinking_level"], "low")
+            self.assertIn("- Me: Once my hair grows back :p", dec_kwargs["context"])
+
+            # 3. Low-confidence decode with preset="quality" uses gemini-3.8-flash and
+            # does NOT attach speculative decoded text into memory.
+            dec_low = client.post(
+                "/api/web",
+                json={
+                    "text": "I'm usually the type of person who wants to be.",
+                    "mode": "decode",
+                    "chat_id": "decode-chat",
+                    "sender_id": "web-user",
+                    "model_preset": "quality",
+                    "timestamp": 6020.0,
+                },
+            )
+            self.assertEqual(dec_low.status_code, 200)
+            low_data = dec_low.json()
+            self.assertEqual(low_data["decode_confidence"], "low")
+            self.assertEqual(low_data["model"], "gemini-3.8-flash")
+            self.assertTrue(low_data["clarifying_reply_th"])
+            self.assertIn("Ask in Thai:", low_data["reply_text"])
+
+            # Verify memory recorded Me/Partner speaker labels and anti-poisoning rule.
+            ctx_data = client.get("/api/context?chat_id=decode-chat&now=6025.0").json()
+            turns = ctx_data["turns"]
+            self.assertEqual(len(turns), 3)
+            self.assertEqual(turns[0]["sender_name"], "Me")
+            self.assertEqual(turns[1]["sender_name"], "Partner")
+            self.assertIn("[decoded:", turns[1]["translated_text"])
+            self.assertEqual(turns[2]["sender_name"], "Partner")
+            self.assertIsNone(turns[2]["translated_text"])
+
+            # 4. WhatsApp @Mai decode command works and empty decode returns hint.
+            wa_dec = client.post(
+                "/api/message",
+                json={"body": "@Mai decode may", "is_group": True},
+            )
+            self.assertEqual(wa_dec.status_code, 200)
+            self.assertEqual(wa_dec.json()["command"], "DECODE")
+            self.assertIn("Sure, it's okay!", wa_dec.json()["reply_text"])
+
+            wa_hint = client.post(
+                "/api/message",
+                json={"body": "@Mai decode", "is_group": True},
+            )
+            self.assertEqual(wa_hint.status_code, 200)
+            self.assertIn("@Mai decode", wa_hint.json()["reply_text"])
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ INLINE_LEADIN_TOKENS = frozenset(
     }
 )
 COMMAND_RE = re.compile(
-    r"^(explain|อธิบาย|translate|แปลเป็นภาษาไทย|แปลเป็นไทย|แปลเป็นภาษาอังกฤษ|แปลเป็นอังกฤษ|แปล|help|ช่วยเหลือ|ช่วยด้วย|ช่วย|วิธีใช้)(?:\s+(.*))?$",
+    r"^(explain|อธิบาย|decode|แกะคำแปลเพี้ยน|แกะคำแปล|translate|แปลเป็นภาษาไทย|แปลเป็นไทย|แปลเป็นภาษาอังกฤษ|แปลเป็นอังกฤษ|แปล|help|ช่วยเหลือ|ช่วยด้วย|ช่วย|วิธีใช้)(?:\s+(.*))?$",
     re.IGNORECASE | re.DOTALL,
 )
 TARGET_TH_RE = re.compile(
@@ -77,6 +77,7 @@ THAI_LAUGH_RE = re.compile(
     r"(?:^|(?<![A-Za-z0-9\u0E00-\u0E7F\-/$฿]))5{3,}\+?(?![A-Za-z0-9\u0E00-\u0E7F\-/])"
 )
 THAI_HELP_COMMANDS = frozenset({"ช่วย", "ช่วยเหลือ", "ช่วยด้วย", "วิธีใช้"})
+DECODE_COMMANDS = frozenset({"decode", "แกะคำแปล", "แกะคำแปลเพี้ยน"})
 EXPLICIT_TH_COMMANDS = frozenset({"แปลเป็นไทย", "แปลเป็นภาษาไทย"})
 EXPLICIT_EN_COMMANDS = frozenset({"แปลเป็นอังกฤษ", "แปลเป็นภาษาอังกฤษ"})
 ISAAN_CMD_RE = re.compile(
@@ -100,6 +101,7 @@ class CommandType(str, Enum):
 
     TRANSLATE = "TRANSLATE"
     EXPLAIN = "EXPLAIN"
+    DECODE = "DECODE"
     HELP = "HELP"
     ISAAN = "ISAAN"
     MODEL = "MODEL"
@@ -341,6 +343,16 @@ def parse_incoming_message(
                     direction=None,
                     output_lang="th",
                     payload=explain_payload,
+                    used_handle=used_handle,
+                    from_quote=from_quote,
+                )
+            if cmd_word in DECODE_COMMANDS:
+                decode_payload, from_quote = _resolve_payload(inline_payload, quoted_text)
+                return ParsedMessage(
+                    command=CommandType.DECODE,
+                    direction=None,
+                    output_lang="en",
+                    payload=decode_payload,
                     used_handle=used_handle,
                     from_quote=from_quote,
                 )

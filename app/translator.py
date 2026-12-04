@@ -13,9 +13,11 @@ from pydantic import BaseModel, Field, ValidationError
 from app.context import ChatTurn, format_turn_line
 from app.prompts import (
     CONTEXT_SUMMARY_SYSTEM_PROMPT,
+    DECODE_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
     EXPLAIN_SYSTEM_PROMPT_EN,
     EXPLAIN_SYSTEM_PROMPT_TH,
+    ISAAN_DECODE_ADDENDUM,
     ISAAN_EN_TO_TH_ADDENDUM,
     ISAAN_EXPLAIN_ADDENDUM_EN,
     ISAAN_EXPLAIN_ADDENDUM_TH,
@@ -96,6 +98,34 @@ class TranslationResult(BaseModel):
     translated_text: str
     cultural_note: str | None = None
     tone: str | None = None
+    is_fallback: bool = False
+
+
+DecodeConfidence = Literal["high", "medium", "low"]
+
+
+class GeminiDecodeSchema(BaseModel):
+    """Structured JSON schema expected from Gemini broken-MT decode calls."""
+
+    looks_machine_translated: bool
+    confidence: DecodeConfidence
+    likely_thai: str | None = None
+    best_reading: str = Field(..., min_length=1)
+    alternative_readings: list[str] = Field(default_factory=list)
+    why_note: str | None = None
+    clarifying_reply_th: str | None = None
+
+
+class DecodeResult(BaseModel):
+    """Final decode result for reconstructing poor TH -> EN machine translations."""
+
+    looks_machine_translated: bool = False
+    confidence: DecodeConfidence = "low"
+    likely_thai: str | None = None
+    best_reading: str
+    alternative_readings: list[str] = Field(default_factory=list)
+    why_note: str | None = None
+    clarifying_reply_th: str | None = None
     is_fallback: bool = False
 
 
@@ -357,6 +387,91 @@ class MaiTranslator:
         return (
             "⚠️ Sorry, I couldn't generate an explanation right now due to a "
             "temporary AI service error. Please try again in a moment."
+        )
+
+    async def decode(
+        self,
+        text: str,
+        *,
+        context: str | None = None,
+        isaan_mode: bool = False,
+        model: str | None = None,
+        thinking_level: str | None = None,
+        use_override_thinking: bool = False,
+    ) -> DecodeResult:
+        """Reconstruct likely Thai and intended English from a poorly translated message."""
+        system_instruction = (
+            f"{DECODE_SYSTEM_PROMPT}{ISAAN_DECODE_ADDENDUM}"
+            if isaan_mode
+            else DECODE_SYSTEM_PROMPT
+        )
+        contents = (
+            f"{context.strip()}\n\n[TARGET ENGLISH MESSAGE TO DECODE ONLY]\n{text}"
+            if context and context.strip()
+            else f"[TARGET ENGLISH MESSAGE TO DECODE ONLY]\n{text}"
+        )
+        effective_model, effective_thinking = self._resolve_model_and_thinking(
+            model=model,
+            thinking_level=thinking_level,
+            use_override_thinking=use_override_thinking,
+        )
+
+        try:
+            config_kwargs: dict[str, object] = {
+                "system_instruction": system_instruction,
+                "response_mime_type": "application/json",
+                "response_schema": GeminiDecodeSchema,
+                "temperature": 0.2,
+            }
+            if effective_thinking is not None:
+                config_kwargs["thinking_config"] = effective_thinking
+            response = await self._client.aio.models.generate_content(
+                model=effective_model,
+                contents=contents,
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
+            raw_output = response.text
+            if not raw_output or not raw_output.strip():
+                raise ValueError("Gemini returned an empty decode response.")
+
+            parsed = GeminiDecodeSchema.model_validate_json(
+                _strip_json_fences(raw_output)
+            )
+            cleaned_alts = [
+                alt.strip()
+                for alt in parsed.alternative_readings
+                if isinstance(alt, str) and alt.strip()
+            ][:2]
+            return DecodeResult(
+                looks_machine_translated=parsed.looks_machine_translated,
+                confidence=parsed.confidence,
+                likely_thai=_clean_optional_text(parsed.likely_thai),
+                best_reading=parsed.best_reading.strip(),
+                alternative_readings=cleaned_alts,
+                why_note=_clean_optional_text(parsed.why_note),
+                clarifying_reply_th=_clean_optional_text(parsed.clarifying_reply_th),
+                is_fallback=False,
+            )
+        except APIError as exc:
+            logger.error(
+                "Gemini API error during decode (status=%s): %s",
+                getattr(exc, "code", "unknown"),
+                exc,
+            )
+        except (ValidationError, ValueError) as exc:
+            logger.error("Failed to parse Gemini structured decode output: %s", exc)
+        except Exception:
+            logger.exception("Unexpected error during decode.")
+
+        return DecodeResult(
+            looks_machine_translated=False,
+            confidence="low",
+            likely_thai=None,
+            best_reading=text,
+            alternative_readings=[],
+            why_note=None,
+            clarifying_reply_th=None,
+            is_fallback=True,
         )
 
     async def summarize_context(

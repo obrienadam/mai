@@ -11,9 +11,11 @@ from google.genai.errors import APIError
 from app.context import ChatTurn
 from app.prompts import (
     CONTEXT_SUMMARY_SYSTEM_PROMPT,
+    DECODE_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
     EXPLAIN_SYSTEM_PROMPT_EN,
     EXPLAIN_SYSTEM_PROMPT_TH,
+    ISAAN_DECODE_ADDENDUM,
     ISAAN_EN_TO_TH_ADDENDUM,
     ISAAN_EXPLAIN_ADDENDUM_EN,
     ISAAN_EXPLAIN_ADDENDUM_TH,
@@ -21,6 +23,7 @@ from app.prompts import (
     TH_TO_EN_SYSTEM_PROMPT,
 )
 from app.translator import (
+    GeminiDecodeSchema,
     GeminiTranslationSchema,
     MaiTranslator,
     TranslationDirection,
@@ -70,6 +73,8 @@ class TranslatorTest(parameterized.TestCase):
             EXPLAIN_SYSTEM_PROMPT_EN,
             EXPLAIN_SYSTEM_PROMPT_TH,
             CONTEXT_SUMMARY_SYSTEM_PROMPT,
+            DECODE_SYSTEM_PROMPT,
+            ISAAN_DECODE_ADDENDUM,
             ISAAN_TH_TO_EN_ADDENDUM,
             ISAAN_EN_TO_TH_ADDENDUM,
             ISAAN_EXPLAIN_ADDENDUM_EN,
@@ -424,6 +429,54 @@ class TranslatorTest(parameterized.TestCase):
         explain_kwargs = self.generate_content.await_args.kwargs
         self.assertEqual(explain_kwargs["model"], "gemini-3.5-flash-lite")
         self.assertIsNone(explain_kwargs["config"].thinking_config)
+
+    def test_decode_success_with_isaan_and_fallback(self) -> None:
+        self.generate_content.return_value = SimpleNamespace(
+            text=(
+                '{"looks_machine_translated": true, "confidence": "high", '
+                '"likely_thai": "ได้ พูดได้", '
+                '"best_reading": "Sure, you can talk about it!", '
+                '"alternative_readings": ["Alt 1", "Alt 2", "Alt 3"], '
+                '"why_note": "ได้ is often mistranslated as bare may.", '
+                '"clarifying_reply_th": null}'
+            )
+        )
+
+        result = asyncio.run(
+            self.translator.decode(
+                "may",
+                context="[RECENT CONVERSATION CONTEXT]\n- Me: Sorry for asking",
+                isaan_mode=True,
+                model="gemini-3.5-flash",
+                thinking_level="low",
+                use_override_thinking=True,
+            )
+        )
+
+        self.assertFalse(result.is_fallback)
+        self.assertTrue(result.looks_machine_translated)
+        self.assertEqual(result.confidence, "high")
+        self.assertEqual(result.likely_thai, "ได้ พูดได้")
+        self.assertEqual(result.best_reading, "Sure, you can talk about it!")
+        self.assertEqual(result.alternative_readings, ["Alt 1", "Alt 2"])
+        call_kwargs = self.generate_content.await_args.kwargs
+        self.assertEqual(call_kwargs["model"], "gemini-3.5-flash")
+        self.assertEqual(
+            call_kwargs["config"].system_instruction,
+            f"{DECODE_SYSTEM_PROMPT}{ISAAN_DECODE_ADDENDUM}",
+        )
+        self.assertIs(call_kwargs["config"].response_schema, GeminiDecodeSchema)
+        self.assertEqual(
+            call_kwargs["config"].thinking_config.thinking_level.value,
+            "LOW",
+        )
+
+        # Fallback on API error preserves original message safely.
+        self.generate_content.side_effect = _FakeAPIError(code=503, message="Down")
+        fallback = asyncio.run(self.translator.decode("may"))
+        self.assertTrue(fallback.is_fallback)
+        self.assertEqual(fallback.best_reading, "may")
+        self.assertEqual(fallback.confidence, "low")
 
 
 if __name__ == "__main__":

@@ -89,6 +89,8 @@ mai-translator/
 - **Cultural Coaching (`explain` / `อธิบาย`):**
   - `@Mai explain [text]` or `@ใหม่ explain [text]` → cultural & linguistic explanation in **English**.
   - `@Mai อธิบาย [text]` or `@ใหม่ อธิบาย [text]` → cultural & linguistic explanation in **Thai**.
+- **Broken Machine-Translation Decode (`decode` / `แกะคำแปล`):**
+  - `@Mai decode [text]` (or swipe-reply to a confusing English message, or use the **Decode** tab in the Web UI) → reconstructs likely original Thai, gives a context-aware natural English reading with calibrated confidence (`High` / `Possible` / `Uncertain`), and suggests a polite Thai check-in when uncertain.
 - **Isaan Dialect Toggle (`isaan` / `อีสาน`):**
   - `@Mai isaan on` / `@Mai isaan off` / `@Mai isaan toggle` / `@Mai isaan status` → toggle **Isaan (Northeastern Thai / ภาษาอีสาน)** dialect translations per chat (or set `ISAAN_DIALECT_ENABLED=true` in `.env` for a global default).
   - `@ใหม่ อีสาน เปิด` / `@ใหม่ อีสาน ปิด` / `@ใหม่ อีสาน` → Thai equivalents to enable, disable, or check Isaan dialect mode.

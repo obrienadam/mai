@@ -303,6 +303,10 @@
       box-shadow: 0 0 0 3px rgba(255, 82, 94, 0.12);
     }
 
+    .select-group.hidden {
+      display: none;
+    }
+
     .field-label {
       font-size: 0.74rem;
       font-weight: 640;
@@ -755,6 +759,27 @@
       font-weight: 600;
     }
 
+    .badge.conf-high {
+      color: #0e6f4b;
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      font-weight: 600;
+    }
+
+    .badge.conf-medium {
+      color: var(--isaan);
+      background: var(--isaan-bg);
+      border-color: var(--isaan-border);
+      font-weight: 600;
+    }
+
+    .badge.conf-low {
+      color: var(--danger);
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      font-weight: 600;
+    }
+
     /* Slide-open Reply Quote Tray above Composer */
     .quote-tray {
       display: none;
@@ -1035,9 +1060,12 @@
           <button type="button" id="mode-explain-btn" class="seg-btn" role="tab" aria-selected="false" data-mode="explain">
             Explain
           </button>
+          <button type="button" id="mode-decode-btn" class="seg-btn" role="tab" aria-selected="false" data-mode="decode">
+            Decode
+          </button>
         </div>
 
-        <div class="select-group">
+        <div class="select-group" id="target-lang-group">
           <label class="field-label" for="target-lang-select" id="target-lang-label">To</label>
           <select id="target-lang-select" class="menu-select" aria-label="Target language">
             <option value="auto">Auto (Thai ⇄ EN)</option>
@@ -1145,6 +1173,7 @@
         headerSubtitle: "Thai ⇄ English · Cultural nuances & Isaan dialect",
         modeTranslate: "Translate",
         modeExplain: "Explain",
+        modeDecode: "Decode",
         targetLabelTranslate: "To",
         targetLabelExplain: "Explain in",
         optAutoTranslate: "Auto (Thai ⇄ EN)",
@@ -1175,12 +1204,19 @@
         replyingToPrefix: "Replying to:",
         composerPlaceholderTranslate: "Type or paste Thai or English to translate…",
         composerPlaceholderExplain: "Enter a Thai or English phrase or idiom to explain…",
+        composerPlaceholderDecode: "Paste a confusing English message translated from Thai…",
         sendTranslate: "Translate",
         sendExplain: "Explain",
+        sendDecode: "Decode",
         actionQuote: "↩ Quote",
         actionCopy: "Copy",
+        actionCopyThaiCheckin: "Copy Thai check-in",
         actionCopied: "Copied!",
         badgeExplain: "Explain",
+        badgeDecode: "Decode",
+        badgeConfHigh: "High confidence",
+        badgeConfMedium: "Possible",
+        badgeConfLow: "Uncertain",
         badgeThToEn: "Thai → English",
         badgeEnToTh: "English → Thai",
         badgeIsaan: "Isaan",
@@ -1231,6 +1267,12 @@
             lang: "th",
           },
           {
+            label: "🔍 Decode: \"Noi style / may / I'll be watching.\"",
+            text: "Noi style\nmay\nI'll be watching.",
+            mode: "decode",
+            lang: "en",
+          },
+          {
             label: "🌾 Isaan (EN → อีสาน): Miss you so much!",
             text: "Miss you so much! Have you eaten yet?",
             mode: "translate",
@@ -1252,6 +1294,7 @@
         headerSubtitle: "ไทย ⇄ อังกฤษ · เข้าใจน้ำเสียงและภาษาอีสาน",
         modeTranslate: "แปลภาษา",
         modeExplain: "อธิบายความหมาย",
+        modeDecode: "แกะคำแปลเพี้ยน",
         targetLabelTranslate: "แปลเป็น",
         targetLabelExplain: "อธิบายเป็น",
         optAutoTranslate: "อัตโนมัติ (ไทย ⇄ อังกฤษ)",
@@ -1282,12 +1325,19 @@
         replyingToPrefix: "ตอบกลับ:",
         composerPlaceholderTranslate: "พิมพ์ภาษาไทย หรือวางภาษาอังกฤษที่อยากแปล…",
         composerPlaceholderExplain: "พิมพ์คำหรือสำนวนที่อยากให้ช่วยอธิบาย…",
+        composerPlaceholderDecode: "วางข้อความภาษาอังกฤษที่ดูแปลจากภาษาไทยมาเพี้ยน…",
         sendTranslate: "แปลภาษา",
         sendExplain: "อธิบาย",
+        sendDecode: "แกะความหมาย",
         actionQuote: "↩ อ้างอิง",
         actionCopy: "คัดลอก",
+        actionCopyThaiCheckin: "คัดลอกคำถามภาษาไทย",
         actionCopied: "คัดลอกแล้ว!",
         badgeExplain: "อธิบาย",
+        badgeDecode: "แกะคำแปล",
+        badgeConfHigh: "มั่นใจสูง",
+        badgeConfMedium: "เป็นไปได้",
+        badgeConfLow: "ไม่แน่ใจ",
         badgeThToEn: "ไทย → อังกฤษ",
         badgeEnToTh: "อังกฤษ → ไทย",
         badgeIsaan: "อีสาน",
@@ -1336,6 +1386,12 @@
             text: "You strike me as a proud person",
             mode: "explain",
             lang: "th",
+          },
+          {
+            label: "🔍 แกะคำแปล: \"Noi style / may / I'll be watching.\"",
+            text: "Noi style\nmay\nI'll be watching.",
+            mode: "decode",
+            lang: "en",
           },
           {
             label: "🌾 ภาษาอีสาน: Miss you so much!",
@@ -1401,9 +1457,9 @@
       if (!cleaned || (meta && meta.command === "EXPLAIN")) {
         return cleaned;
       }
-      // Strip appended cultural note or fallback warning so Copy pastes clean chat text.
+      // Strip appended decode/cultural metadata or fallback warning so Copy pastes clean chat text.
       return cleaned
-        .replace(/\n(?:💡\s*(?:Note|หมายเหตุ):|⚠️)[\s\S]*$/u, "")
+        .replace(/\n(?:🇹🇭\s*Likely Thai:|🔀\s*Or possibly:|💬\s*Ask in Thai:|💡\s*(?:Note|หมายเหตุ):|⚠️)[\s\S]*$/u, "")
         .trim();
     }
 
@@ -1458,6 +1514,8 @@
     const modeButtons = document.querySelectorAll(".seg-btn[data-mode]");
     const modeTranslateBtn = document.getElementById("mode-translate-btn");
     const modeExplainBtn = document.getElementById("mode-explain-btn");
+    const modeDecodeBtn = document.getElementById("mode-decode-btn");
+    const targetLangGroup = document.getElementById("target-lang-group");
     const targetLangLabel = document.getElementById("target-lang-label");
     const targetLangSelect = document.getElementById("target-lang-select");
     const modelPresetLabel = document.getElementById("model-preset-label");
@@ -1533,6 +1591,7 @@
 
       modeTranslateBtn.textContent = s.modeTranslate;
       modeExplainBtn.textContent = s.modeExplain;
+      modeDecodeBtn.textContent = s.modeDecode;
       modelPresetLabel.textContent = s.modelLabel;
       const [optFast, optBalanced, optQuality] = modelPresetSelect.options;
       if (optFast) optFast.textContent = s.modelOptFast;
@@ -1573,12 +1632,18 @@
       optTh.textContent = s.optTh;
       optEn.textContent = s.optEn;
 
-      if (activeMode === "explain") {
+      if (activeMode === "decode") {
+        targetLangGroup.classList.add("hidden");
+        input.placeholder = s.composerPlaceholderDecode;
+        sendBtn.textContent = s.sendDecode;
+      } else if (activeMode === "explain") {
+        targetLangGroup.classList.remove("hidden");
         targetLangLabel.textContent = s.targetLabelExplain;
         optAuto.textContent = s.optAutoExplain;
         input.placeholder = s.composerPlaceholderExplain;
         sendBtn.textContent = s.sendExplain;
       } else {
+        targetLangGroup.classList.remove("hidden");
         targetLangLabel.textContent = s.targetLabelTranslate;
         optAuto.textContent = s.optAutoTranslate;
         input.placeholder = s.composerPlaceholderTranslate;
@@ -1587,7 +1652,8 @@
     }
 
     function setActiveMode(mode) {
-      activeMode = mode === "explain" ? "explain" : "translate";
+      activeMode =
+        mode === "explain" || mode === "decode" ? mode : "translate";
       for (const btn of modeButtons) {
         const isCurrent = btn.getAttribute("data-mode") === activeMode;
         btn.classList.toggle("active", isCurrent);
@@ -1858,12 +1924,42 @@
             }
           });
           actions.appendChild(copyBtn);
+
+          if (meta && meta.clarifying_reply_th) {
+            const checkinText = meta.clarifying_reply_th;
+            const checkinBtn = document.createElement("button");
+            checkinBtn.type = "button";
+            checkinBtn.className = "action-chip";
+            checkinBtn.textContent = s.actionCopyThaiCheckin;
+            checkinBtn.addEventListener("click", async () => {
+              const ok = await copyTextToClipboard(checkinText);
+              if (ok) {
+                checkinBtn.textContent = t().actionCopied;
+                setTimeout(() => {
+                  checkinBtn.textContent = t().actionCopyThaiCheckin;
+                }, 1400);
+              }
+            });
+            actions.appendChild(checkinBtn);
+          }
         }
       }
 
       if (meta) {
+        let confBadge = null;
+        if (meta.command === "DECODE" && !meta.is_fallback && meta.decode_confidence) {
+          if (meta.decode_confidence === "high") {
+            confBadge = { text: s.badgeConfHigh, cls: "badge conf-high" };
+          } else if (meta.decode_confidence === "medium") {
+            confBadge = { text: s.badgeConfMedium, cls: "badge conf-medium" };
+          } else {
+            confBadge = { text: s.badgeConfLow, cls: "badge conf-low" };
+          }
+        }
         const items = [
           meta.command === "EXPLAIN" ? { text: s.badgeExplain, cls: "badge" } : null,
+          meta.command === "DECODE" ? { text: s.badgeDecode, cls: "badge" } : null,
+          confBadge,
           meta.direction === "TH_TO_EN" ? { text: s.badgeThToEn, cls: "badge" } : null,
           meta.direction === "EN_TO_TH" ? { text: s.badgeEnToTh, cls: "badge" } : null,
           meta.isaan_mode ? { text: s.badgeIsaan, cls: "badge isaan" } : null,

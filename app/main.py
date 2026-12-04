@@ -22,6 +22,8 @@ from app.parser import (
 from app.translator import (
     MODEL_PRESET_MAP,
     MODEL_PRESETS,
+    DecodeConfidence,
+    DecodeResult,
     MaiTranslator,
     ModelPreset,
     TranslationDirection,
@@ -237,7 +239,7 @@ class WebMessageRequest(BaseModel):
     """Structured menu-driven payload for the standalone Mai Web UI."""
 
     text: str = Field(default="", max_length=4000)
-    mode: Literal["translate", "explain", "context"] = "translate"
+    mode: Literal["translate", "explain", "decode", "context"] = "translate"
     target_lang: Literal["auto", "en", "th"] = "auto"
     quoted_text: str | None = Field(default=None, max_length=4000)
     chat_id: str | None = Field(default=None, max_length=256)
@@ -284,6 +286,11 @@ class MessageResponse(BaseModel):
     isaan_mode: bool = False
     model_preset: str | None = None
     model: str | None = None
+    decode_confidence: DecodeConfidence | None = None
+    looks_machine_translated: bool | None = None
+    likely_thai: str | None = None
+    alternative_readings: list[str] = Field(default_factory=list)
+    clarifying_reply_th: str | None = None
 
 
 def format_welcome_message() -> str:
@@ -295,6 +302,7 @@ def format_welcome_message() -> str:
         "• @Mai to thai / @Mai to en → Force target language\n"
         "• @Mai isaan on/off or @ใหม่ อีสาน เปิด/ปิด → Toggle Isaan dialect (ภาษาอีสาน)\n"
         "• @Mai model fast/balanced/quality → Switch translation speed vs. quality\n"
+        "• @Mai decode [text] → Unscramble confusing Thai→EN machine translations\n"
         "• @Mai explain / @ใหม่ อธิบาย → Explain cultural nuance & idioms\n"
         "• @Mai help / @ใหม่ ช่วย → Full command list"
     )
@@ -310,6 +318,7 @@ def format_help_message(output_lang: Literal["en", "th"]) -> str:
             "• @ใหม่ แปลเป็นอังกฤษ / @Mai to en — ระบุให้แปลเป็นภาษาอังกฤษ\n"
             "• @ใหม่ อีสาน เปิด / ปิด (หรือ @Mai isaan on / off) — เปิด/ปิดโหมดแปลภาษาอีสาน\n"
             "• @ใหม่ โมเดล เร็ว / สมดุล / คุณภาพสูง (หรือ @Mai model fast / balanced / quality) — สลับความเร็วและคุณภาพของโมเดล\n"
+            "• @Mai decode <ข้อความ> (หรือกดตอบกลับ) — แกะข้อความภาษาอังกฤษที่แปลจากภาษาไทยมาเพี้ยน\n"
             "• @ใหม่ อธิบาย <สำนวน/ประโยค> (หรือกดตอบกลับ) — อธิบายความหมายแฝงเป็นภาษาไทย\n"
             "• @Mai explain <คำ/ประโยค> (หรือกดตอบกลับ) — อธิบายวัฒนธรรมและน้ำเสียงเป็นภาษาอังกฤษ\n"
             "• @ใหม่ ช่วย / @Mai help — แสดงคู่มือการใช้งานนี้"
@@ -321,6 +330,7 @@ def format_help_message(output_lang: Literal["en", "th"]) -> str:
         "• @Mai to en <text> / @Mai translate to en <text> — Force Thai → English\n"
         "• @Mai isaan on / off / status (or @ใหม่ อีสาน เปิด / ปิด) — Toggle Isaan dialect (ภาษาอีสาน) translations\n"
         "• @Mai model fast / balanced / quality / status (or @ใหม่ โมเดล) — Switch Gemini model preset\n"
+        "• @Mai decode [text] (or reply to a message) — Decode confusing Thai → English machine translations\n"
         "• @Mai explain [phrase] (or reply to a message) — Cultural nuance & slang coaching in English\n"
         "• @ใหม่ อธิบาย [phrase] (or reply to a message) — Cultural & idiom breakdown in Thai\n"
         "• @Mai help / @ใหม่ ช่วย — Show this command guide"
@@ -416,6 +426,71 @@ def _explain_hint(output_lang: Literal["en", "th"]) -> str:
         "Please include the phrase or swipe-reply to a message you'd like explained, e.g.:\n"
         "@Mai explain กินข้าวยัง"
     )
+
+
+def _decode_hint() -> str:
+    """Return a usage hint when ``decode`` has no inline or quoted text."""
+    return (
+        "Please paste the confusing English message or swipe-reply to it, e.g.:\n"
+        "@Mai decode My hair isn't long enough yet, can you not come?"
+    )
+
+
+def _resolve_decode_model(
+    active_preset: str | None,
+    active_model: str | None,
+    active_thinking: str | None,
+) -> tuple[str, str, str]:
+    """Ensure Decode always uses at least balanced (gemini-3.5-flash, low thinking)."""
+    if active_preset == "quality" or active_model == MODEL_PRESET_MAP["quality"].model:
+        q = MODEL_PRESET_MAP["quality"]
+        return q.id, q.model, "low"
+    if (
+        active_model
+        and active_preset is None
+        and "lite" not in active_model.lower()
+    ):
+        return "custom", active_model, active_thinking or "low"
+    b = MODEL_PRESET_MAP["balanced"]
+    return b.id, b.model, "low"
+
+
+def _format_decode_reply(result: DecodeResult) -> str:
+    """Format a structured ``DecodeResult`` into a clean WhatsApp/Web reply."""
+    if result.is_fallback:
+        return (
+            f"{result.best_reading}\n"
+            "⚠️ Decode temporarily unavailable — original message shown above."
+        )
+
+    if not result.looks_machine_translated:
+        note = (
+            result.why_note
+            or "Looks like clear English — no obvious Thai machine-translation error detected."
+        )
+        return f"{result.best_reading}\n💡 Note: {note}"
+
+    lines = [result.best_reading]
+    if result.likely_thai:
+        lines.append(f"🇹🇭 Likely Thai: {result.likely_thai}")
+    if result.alternative_readings:
+        lines.append(f"🔀 Or possibly: {' / '.join(result.alternative_readings)}")
+    if result.why_note:
+        lines.append(f"💡 Note: {result.why_note}")
+    if result.clarifying_reply_th:
+        lines.append(f"💬 Ask in Thai: {result.clarifying_reply_th}")
+    return "\n".join(lines)
+
+
+def _infer_web_speaker_name(
+    payload: WebMessageRequest,
+    *,
+    inferred_role: Literal["Me", "Partner"],
+) -> str:
+    """Infer a lightweight Me/Partner role label for Web UI turns lacking sender_name."""
+    if payload.sender_name and payload.sender_name.strip():
+        return payload.sender_name.strip()
+    return inferred_role
 
 
 def _translate_hint(output_lang: Literal["en", "th"]) -> str:
@@ -677,6 +752,86 @@ async def process_message_text(
             model=active_model,
         )
 
+    if parsed.command == CommandType.DECODE:
+        if not parsed.payload:
+            return MessageResponse(
+                should_reply=True,
+                reply_text=_decode_hint(),
+                command=parsed.command,
+                direction=None,
+                output_lang="en",
+                payload=parsed.payload,
+                used_handle=parsed.used_handle,
+                isaan_mode=effective_isaan,
+            )
+        context_str = await _resolve_prompt_context(
+            context_manager=context_manager,
+            translator=translator,
+            chat_id=chat_id,
+            quoted_text=quoted_text,
+            payload_text=parsed.payload,
+            timestamp=timestamp,
+            enable_summary=enable_summary,
+        )
+        decode_preset, decode_model, decode_thinking = _resolve_decode_model(
+            active_preset, active_model, active_thinking
+        )
+        decode_kwargs: dict[str, object] = {
+            "model": decode_model,
+            "thinking_level": decode_thinking,
+            "use_override_thinking": True,
+        }
+        if context_str is not None:
+            decode_kwargs["context"] = context_str
+        if effective_isaan:
+            decode_kwargs["isaan_mode"] = True
+        decode_result = await translator.decode(parsed.payload, **decode_kwargs)
+
+        if context_manager is not None and chat_id:
+            decoded_note = (
+                f"[decoded: {decode_result.best_reading}]"
+                if (
+                    not decode_result.is_fallback
+                    and decode_result.looks_machine_translated
+                    and decode_result.confidence == "high"
+                )
+                else None
+            )
+            if parsed.from_quote:
+                if decoded_note:
+                    context_manager.attach_translation(
+                        chat_id, parsed.payload, decoded_note
+                    )
+            else:
+                context_manager.record_turn(
+                    chat_id,
+                    parsed.payload,
+                    sender_id=sender_id or "unknown",
+                    sender_name=sender_name,
+                    timestamp=timestamp,
+                    translated_text=decoded_note,
+                )
+
+        return MessageResponse(
+            should_reply=True,
+            reply_text=_format_decode_reply(decode_result),
+            command=parsed.command,
+            direction=None,
+            output_lang="en",
+            payload=parsed.payload,
+            used_handle=parsed.used_handle,
+            cultural_note=decode_result.why_note,
+            is_fallback=decode_result.is_fallback,
+            isaan_mode=effective_isaan,
+            model_preset=decode_preset,
+            model=decode_model,
+            decode_confidence=decode_result.confidence,
+            looks_machine_translated=decode_result.looks_machine_translated,
+            likely_thai=decode_result.likely_thai,
+            alternative_readings=decode_result.alternative_readings,
+            clarifying_reply_th=decode_result.clarifying_reply_th,
+        )
+
     if not parsed.payload:
         return MessageResponse(
             should_reply=True,
@@ -936,6 +1091,76 @@ async def process_web_message(
             model=active_model,
         )
 
+    if payload.mode == "decode":
+        context_str = await _resolve_prompt_context(
+            context_manager=context_manager,
+            translator=translator,
+            chat_id=payload.chat_id,
+            quoted_text=payload.quoted_text,
+            payload_text=effective_text,
+            timestamp=payload.timestamp,
+            enable_summary=enable_summary,
+        )
+        decode_preset, decode_model, decode_thinking = _resolve_decode_model(
+            active_preset, active_model, active_thinking
+        )
+        decode_kwargs: dict[str, object] = {
+            "model": decode_model,
+            "thinking_level": decode_thinking,
+            "use_override_thinking": True,
+        }
+        if context_str is not None:
+            decode_kwargs["context"] = context_str
+        if effective_isaan:
+            decode_kwargs["isaan_mode"] = True
+        decode_result = await translator.decode(effective_text, **decode_kwargs)
+
+        if context_manager is not None and payload.chat_id:
+            decoded_note = (
+                f"[decoded: {decode_result.best_reading}]"
+                if (
+                    not decode_result.is_fallback
+                    and decode_result.looks_machine_translated
+                    and decode_result.confidence == "high"
+                )
+                else None
+            )
+            if from_quote:
+                if decoded_note:
+                    context_manager.attach_translation(
+                        payload.chat_id, effective_text, decoded_note
+                    )
+            else:
+                context_manager.record_turn(
+                    payload.chat_id,
+                    effective_text,
+                    sender_id=payload.sender_id or "unknown",
+                    sender_name=_infer_web_speaker_name(
+                        payload, inferred_role="Partner"
+                    ),
+                    timestamp=payload.timestamp,
+                    translated_text=decoded_note,
+                )
+
+        return MessageResponse(
+            should_reply=True,
+            reply_text=_format_decode_reply(decode_result),
+            command=CommandType.DECODE,
+            direction=None,
+            output_lang="en",
+            payload=effective_text,
+            cultural_note=decode_result.why_note,
+            is_fallback=decode_result.is_fallback,
+            isaan_mode=effective_isaan,
+            model_preset=decode_preset,
+            model=decode_model,
+            decode_confidence=decode_result.confidence,
+            looks_machine_translated=decode_result.looks_machine_translated,
+            likely_thai=decode_result.likely_thai,
+            alternative_readings=decode_result.alternative_readings,
+            clarifying_reply_th=decode_result.clarifying_reply_th,
+        )
+
     if payload.target_lang == "th":
         direction = TranslationDirection.EN_TO_TH
         output_lang: Literal["en", "th"] = "th"
@@ -946,6 +1171,11 @@ async def process_web_message(
         direction, output_lang = detect_translation_direction(
             effective_text, fallback_lang="th"
         )
+
+    inferred_speaker = _infer_web_speaker_name(
+        payload,
+        inferred_role="Me" if direction == TranslationDirection.EN_TO_TH else "Partner",
+    )
 
     context_str = await _resolve_prompt_context(
         context_manager=context_manager,
@@ -959,7 +1189,7 @@ async def process_web_message(
     translate_kwargs: dict[str, object] = {}
     if context_str is not None:
         translate_kwargs["context"] = context_str
-        translate_kwargs["sender_name"] = payload.sender_name
+        translate_kwargs["sender_name"] = inferred_speaker
     if effective_isaan:
         translate_kwargs["isaan_mode"] = True
     if is_model_override and active_model is not None:
@@ -985,7 +1215,7 @@ async def process_web_message(
                 payload.chat_id,
                 effective_text,
                 sender_id=payload.sender_id or "unknown",
-                sender_name=payload.sender_name,
+                sender_name=inferred_speaker,
                 timestamp=payload.timestamp,
                 translated_text=translated,
             )

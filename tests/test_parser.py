@@ -835,6 +835,46 @@ class ParserTest(parameterized.TestCase):
         self.assertEqual(parsed.command, CommandType.TRANSLATE)
         self.assertEqual(parsed.payload, "model airplane")
 
+    @parameterized.named_parameters(
+        dict(
+            testcase_name="decode_inline_en",
+            body="@Mai decode Noi style",
+            quoted_text=None,
+            expected_payload="Noi style",
+            expected_from_quote=False,
+        ),
+        dict(
+            testcase_name="decode_quoted_en",
+            body="@Mai decode",
+            quoted_text="My hair isn't long enough yet",
+            expected_payload="My hair isn't long enough yet",
+            expected_from_quote=True,
+        ),
+        dict(
+            testcase_name="decode_inline_th_alias",
+            body="@ใหม่ แกะคำแปล may",
+            quoted_text=None,
+            expected_payload="may",
+            expected_from_quote=False,
+        ),
+    )
+    def test_decode_command_parsing(
+        self,
+        body: str,
+        quoted_text: str | None,
+        expected_payload: str,
+        expected_from_quote: bool,
+    ) -> None:
+        parsed = parse_incoming_message(
+            body, quoted_text=quoted_text, require_handle=True
+        )
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.command, CommandType.DECODE)
+        self.assertEqual(parsed.output_lang, "en")
+        self.assertEqual(parsed.payload, expected_payload)
+        self.assertEqual(parsed.from_quote, expected_from_quote)
+
 
 if __name__ == "__main__":
     absltest.main()
