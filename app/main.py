@@ -241,6 +241,7 @@ class WebMessageRequest(BaseModel):
     text: str = Field(default="", max_length=4000)
     mode: Literal["translate", "explain", "decode", "context"] = "translate"
     target_lang: Literal["auto", "en", "th"] = "auto"
+    ui_lang: Literal["en", "th"] = "en"
     quoted_text: str | None = Field(default=None, max_length=4000)
     chat_id: str | None = Field(default=None, max_length=256)
     sender_id: str | None = Field(default=None, max_length=256)
@@ -1217,9 +1218,14 @@ async def process_web_message(
             effective_text, fallback_lang="th"
         )
 
+    is_outgoing_user_turn = (
+        direction == TranslationDirection.TH_TO_EN
+        if payload.ui_lang == "th"
+        else direction == TranslationDirection.EN_TO_TH
+    )
     inferred_speaker = _infer_web_speaker_name(
         payload,
-        inferred_role="Me" if direction == TranslationDirection.EN_TO_TH else "Partner",
+        inferred_role="Me" if is_outgoing_user_turn else "Partner",
     )
 
     context_str = await _resolve_prompt_context(

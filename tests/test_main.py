@@ -924,6 +924,49 @@ class ApiTest(parameterized.TestCase):
                 "th",
             )
 
+    def test_thai_ui_lang_infers_me_and_partner_roles_correctly(self) -> None:
+        self.mock_translator.translate.side_effect = [
+            TranslationResult(translated_text="I miss you!", tone="warm"),
+            TranslationResult(translated_text="คิดถึงเหมือนกันนะ!", tone="warm"),
+        ]
+
+        with TestClient(app) as client:
+            # Thai user types Thai -> EN: outgoing turn should be tagged "Me".
+            r1 = client.post(
+                "/api/web",
+                json={
+                    "text": "คิดถึงนะ",
+                    "mode": "translate",
+                    "target_lang": "auto",
+                    "ui_lang": "th",
+                    "chat_id": "thai-ui-session",
+                    "sender_id": "web-user",
+                    "timestamp": 7000.0,
+                },
+            )
+            self.assertEqual(r1.status_code, 200)
+
+            # Thai user pastes partner's English -> TH: incoming turn tagged "Partner".
+            r2 = client.post(
+                "/api/web",
+                json={
+                    "text": "Miss you too!",
+                    "mode": "translate",
+                    "target_lang": "auto",
+                    "ui_lang": "th",
+                    "chat_id": "thai-ui-session",
+                    "sender_id": "web-user",
+                    "timestamp": 7010.0,
+                },
+            )
+            self.assertEqual(r2.status_code, 200)
+
+            ctx = client.get(
+                "/api/context?chat_id=thai-ui-session&now=7015.0"
+            ).json()
+            self.assertEqual(ctx["turns"][0]["sender_name"], "Me")
+            self.assertEqual(ctx["turns"][1]["sender_name"], "Partner")
+
 
 if __name__ == "__main__":
     absltest.main()
