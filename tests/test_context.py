@@ -220,6 +220,15 @@ class ContextManagerTest(parameterized.TestCase):
         self.assertEqual(turns[0].sender_name, "Alice")
         self.assertEqual(turns[0].translated_text, "ทานข้าวกลางวันหรือยังนะ")
 
+    def test_format_for_prompt_inserts_time_gap_markers(self) -> None:
+        mgr = AdaptiveContextManager(session_gap_seconds=3600.0)
+        mgr.record_turn("chat-1", "Sorry I have to cancel tonight", sender_name="Me", timestamp=1000.0)
+        mgr.record_turn("chat-1", "ไม่เป็นไร", sender_name="Partner", timestamp=1900.0)
+        formatted = mgr.get_context_window("chat-1", now=1910.0).format_for_prompt()
+        self.assertIsNotNone(formatted)
+        assert formatted is not None
+        self.assertIn("--- 15m later ---", formatted)
+
 
 if __name__ == "__main__":
     absltest.main()

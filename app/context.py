@@ -56,6 +56,20 @@ def format_turn_line(turn: ChatTurn) -> str:
     return line
 
 
+def _format_gap_marker(gap_seconds: float) -> str | None:
+    """Return a concise elapsed-time separator when turns are >= 5 minutes apart."""
+    if gap_seconds < 300:
+        return None
+    minutes = int(round(gap_seconds / 60))
+    if minutes < 60:
+        return f"--- {minutes}m later ---"
+    hours = minutes // 60
+    rem_mins = minutes % 60
+    if rem_mins >= 10:
+        return f"--- {hours}h {rem_mins}m later ---"
+    return f"--- {hours}h later ---"
+
+
 class ContextSnapshot(BaseModel):
     """Tiered context window assembled for a translation or explanation call."""
 
@@ -74,7 +88,15 @@ class ContextSnapshot(BaseModel):
             )
 
         if self.recent_turns:
-            turn_lines = [format_turn_line(turn) for turn in self.recent_turns]
+            turn_lines: list[str] = []
+            prev_ts: float | None = None
+            for turn in self.recent_turns:
+                if prev_ts is not None:
+                    gap_marker = _format_gap_marker(turn.timestamp - prev_ts)
+                    if gap_marker:
+                        turn_lines.append(gap_marker)
+                turn_lines.append(format_turn_line(turn))
+                prev_ts = turn.timestamp
             sections.append(
                 "[RECENT CONVERSATION CONTEXT — FOR DISAMBIGUATION ONLY, DO NOT TRANSLATE]\n"
                 + "\n".join(turn_lines)

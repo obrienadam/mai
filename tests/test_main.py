@@ -68,6 +68,7 @@ class ApiTest(parameterized.TestCase):
         self.assertIn("target-lang-select", resp.text)
         self.assertIn("model-preset-select", resp.text)
         self.assertIn("mode-decode-btn", resp.text)
+        self.assertIn("actionCopyWithNote", resp.text)
         self.assertIn("/api/model", resp.text)
         self.assertIn('data-ui-lang="th"', resp.text)
         self.assertIn("URLSearchParams", resp.text)
@@ -891,6 +892,37 @@ class ApiTest(parameterized.TestCase):
             )
             self.assertEqual(wa_hint.status_code, 200)
             self.assertIn("@Mai decode", wa_hint.json()["reply_text"])
+
+    def test_decode_broken_thai_from_english_for_thai_users(self) -> None:
+        self.mock_translator.decode.return_value = DecodeResult(
+            source_lang="th",
+            looks_machine_translated=True,
+            confidence="high",
+            likely_english="Am I a high maintenance man?",
+            best_reading="เราเป็นผู้ชายเรื่องเยอะหรือเปล่าเนี่ย",
+            why_note="สำนวน high maintenance หมายถึงคนเรื่องเยอะหรือชอบการเอาใจใส่ค่ะ",
+        )
+
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/web",
+                json={
+                    "text": "ฉันเป็นผู้ชายที่บำรุงรักษาสูงเหรอ",
+                    "mode": "decode",
+                    "chat_id": "thai-decode-chat",
+                    "sender_id": "web-user",
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertEqual(data["command"], "DECODE")
+            self.assertEqual(data["output_lang"], "th")
+            self.assertEqual(data["likely_english"], "Am I a high maintenance man?")
+            self.assertIn("น่าจะมาจากภาษาอังกฤษ:", data["reply_text"])
+            self.assertEqual(
+                self.mock_translator.decode.await_args.kwargs["source_lang"],
+                "th",
+            )
 
 
 if __name__ == "__main__":

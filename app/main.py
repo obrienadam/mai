@@ -289,8 +289,10 @@ class MessageResponse(BaseModel):
     decode_confidence: DecodeConfidence | None = None
     looks_machine_translated: bool | None = None
     likely_thai: str | None = None
+    likely_english: str | None = None
     alternative_readings: list[str] = Field(default_factory=list)
     clarifying_reply_th: str | None = None
+    clarifying_reply_en: str | None = None
 
 
 def format_welcome_message() -> str:
@@ -428,12 +430,23 @@ def _explain_hint(output_lang: Literal["en", "th"]) -> str:
     )
 
 
-def _decode_hint() -> str:
+def _decode_hint(output_lang: Literal["en", "th"] = "en") -> str:
     """Return a usage hint when ``decode`` has no inline or quoted text."""
+    if output_lang == "th":
+        return (
+            "กรุณาวางข้อความที่ดูแปลเพี้ยนหรือกดตอบกลับข้อความนั้นนะคะ เช่น:\n"
+            "@ใหม่ แกะคำแปล ฉันเป็นผู้ชายที่บำรุงรักษาสูงเหรอ"
+        )
     return (
-        "Please paste the confusing English message or swipe-reply to it, e.g.:\n"
+        "Please paste the confusing message or swipe-reply to it, e.g.:\n"
         "@Mai decode My hair isn't long enough yet, can you not come?"
     )
+
+
+def _detect_decode_source_lang(text: str) -> Literal["en", "th"]:
+    """Detect whether a Decode input is broken Thai (EN->TH MT) or broken English (TH->EN MT)."""
+    direction, _ = detect_translation_direction(text, fallback_lang="th")
+    return "th" if direction == TranslationDirection.TH_TO_EN else "en"
 
 
 def _resolve_decode_model(
@@ -457,6 +470,30 @@ def _resolve_decode_model(
 
 def _format_decode_reply(result: DecodeResult) -> str:
     """Format a structured ``DecodeResult`` into a clean WhatsApp/Web reply."""
+    if result.source_lang == "th":
+        if result.is_fallback:
+            return (
+                f"{result.best_reading}\n"
+                "⚠️ ระบบแกะคำแปลขัดข้องชั่วคราว — แสดงข้อความต้นฉบับด้านบนนะคะ"
+            )
+        if not result.looks_machine_translated:
+            note = (
+                result.why_note
+                or "ข้อความนี้เป็นภาษาไทยที่ชัดเจนดีอยู่แล้ว ไม่พบร่องรอยการแปลเพี้ยนค่ะ"
+            )
+            return f"{result.best_reading}\n💡 หมายเหตุ: {note}"
+
+        lines = [result.best_reading]
+        if result.likely_english:
+            lines.append(f"🇬🇧 น่าจะมาจากภาษาอังกฤษ: {result.likely_english}")
+        if result.alternative_readings:
+            lines.append(f"🔀 หรืออาจจะหมายถึง: {' / '.join(result.alternative_readings)}")
+        if result.why_note:
+            lines.append(f"💡 หมายเหตุ: {result.why_note}")
+        if result.clarifying_reply_en:
+            lines.append(f"💬 ถามกลับเป็นภาษาอังกฤษ: {result.clarifying_reply_en}")
+        return "\n".join(lines)
+
     if result.is_fallback:
         return (
             f"{result.best_reading}\n"
@@ -756,14 +793,15 @@ async def process_message_text(
         if not parsed.payload:
             return MessageResponse(
                 should_reply=True,
-                reply_text=_decode_hint(),
+                reply_text=_decode_hint(parsed.output_lang),
                 command=parsed.command,
                 direction=None,
-                output_lang="en",
+                output_lang=parsed.output_lang,
                 payload=parsed.payload,
                 used_handle=parsed.used_handle,
                 isaan_mode=effective_isaan,
             )
+        decode_source_lang = _detect_decode_source_lang(parsed.payload)
         context_str = await _resolve_prompt_context(
             context_manager=context_manager,
             translator=translator,
@@ -777,6 +815,7 @@ async def process_message_text(
             active_preset, active_model, active_thinking
         )
         decode_kwargs: dict[str, object] = {
+            "source_lang": decode_source_lang,
             "model": decode_model,
             "thinking_level": decode_thinking,
             "use_override_thinking": True,
@@ -817,7 +856,7 @@ async def process_message_text(
             reply_text=_format_decode_reply(decode_result),
             command=parsed.command,
             direction=None,
-            output_lang="en",
+            output_lang=decode_source_lang,
             payload=parsed.payload,
             used_handle=parsed.used_handle,
             cultural_note=decode_result.why_note,
@@ -828,8 +867,10 @@ async def process_message_text(
             decode_confidence=decode_result.confidence,
             looks_machine_translated=decode_result.looks_machine_translated,
             likely_thai=decode_result.likely_thai,
+            likely_english=decode_result.likely_english,
             alternative_readings=decode_result.alternative_readings,
             clarifying_reply_th=decode_result.clarifying_reply_th,
+            clarifying_reply_en=decode_result.clarifying_reply_en,
         )
 
     if not parsed.payload:
@@ -1092,6 +1133,7 @@ async def process_web_message(
         )
 
     if payload.mode == "decode":
+        decode_source_lang = _detect_decode_source_lang(effective_text)
         context_str = await _resolve_prompt_context(
             context_manager=context_manager,
             translator=translator,
@@ -1105,6 +1147,7 @@ async def process_web_message(
             active_preset, active_model, active_thinking
         )
         decode_kwargs: dict[str, object] = {
+            "source_lang": decode_source_lang,
             "model": decode_model,
             "thinking_level": decode_thinking,
             "use_override_thinking": True,
@@ -1147,7 +1190,7 @@ async def process_web_message(
             reply_text=_format_decode_reply(decode_result),
             command=CommandType.DECODE,
             direction=None,
-            output_lang="en",
+            output_lang=decode_source_lang,
             payload=effective_text,
             cultural_note=decode_result.why_note,
             is_fallback=decode_result.is_fallback,
@@ -1157,8 +1200,10 @@ async def process_web_message(
             decode_confidence=decode_result.confidence,
             looks_machine_translated=decode_result.looks_machine_translated,
             likely_thai=decode_result.likely_thai,
+            likely_english=decode_result.likely_english,
             alternative_readings=decode_result.alternative_readings,
             clarifying_reply_th=decode_result.clarifying_reply_th,
+            clarifying_reply_en=decode_result.clarifying_reply_en,
         )
 
     if payload.target_lang == "th":

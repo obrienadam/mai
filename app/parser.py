@@ -348,10 +348,16 @@ def parse_incoming_message(
                 )
             if cmd_word in DECODE_COMMANDS:
                 decode_payload, from_quote = _resolve_payload(inline_payload, quoted_text)
+                if decode_payload:
+                    decode_lang: Literal["en", "th"] = (
+                        "th" if THAI_CHAR_RE.search(decode_payload) else "en"
+                    )
+                else:
+                    decode_lang = "th" if THAI_CHAR_RE.search(cmd_word) else "en"
                 return ParsedMessage(
                     command=CommandType.DECODE,
                     direction=None,
-                    output_lang="en",
+                    output_lang=decode_lang,
                     payload=decode_payload,
                     used_handle=used_handle,
                     from_quote=from_quote,

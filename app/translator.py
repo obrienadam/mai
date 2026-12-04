@@ -13,11 +13,13 @@ from pydantic import BaseModel, Field, ValidationError
 from app.context import ChatTurn, format_turn_line
 from app.prompts import (
     CONTEXT_SUMMARY_SYSTEM_PROMPT,
+    DECODE_EN_TO_TH_SYSTEM_PROMPT,
     DECODE_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
     EXPLAIN_SYSTEM_PROMPT_EN,
     EXPLAIN_SYSTEM_PROMPT_TH,
     ISAAN_DECODE_ADDENDUM,
+    ISAAN_DECODE_EN_TO_TH_ADDENDUM,
     ISAAN_EN_TO_TH_ADDENDUM,
     ISAAN_EXPLAIN_ADDENDUM_EN,
     ISAAN_EXPLAIN_ADDENDUM_TH,
@@ -110,22 +112,27 @@ class GeminiDecodeSchema(BaseModel):
     looks_machine_translated: bool
     confidence: DecodeConfidence
     likely_thai: str | None = None
+    likely_english: str | None = None
     best_reading: str = Field(..., min_length=1)
     alternative_readings: list[str] = Field(default_factory=list)
     why_note: str | None = None
     clarifying_reply_th: str | None = None
+    clarifying_reply_en: str | None = None
 
 
 class DecodeResult(BaseModel):
-    """Final decode result for reconstructing poor TH -> EN machine translations."""
+    """Final decode result for reconstructing poor TH <-> EN machine translations."""
 
+    source_lang: Literal["en", "th"] = "en"
     looks_machine_translated: bool = False
     confidence: DecodeConfidence = "low"
     likely_thai: str | None = None
+    likely_english: str | None = None
     best_reading: str
     alternative_readings: list[str] = Field(default_factory=list)
     why_note: str | None = None
     clarifying_reply_th: str | None = None
+    clarifying_reply_en: str | None = None
     is_fallback: bool = False
 
 
@@ -393,22 +400,37 @@ class MaiTranslator:
         self,
         text: str,
         *,
+        source_lang: Literal["en", "th"] = "en",
         context: str | None = None,
         isaan_mode: bool = False,
         model: str | None = None,
         thinking_level: str | None = None,
         use_override_thinking: bool = False,
     ) -> DecodeResult:
-        """Reconstruct likely Thai and intended English from a poorly translated message."""
-        system_instruction = (
-            f"{DECODE_SYSTEM_PROMPT}{ISAAN_DECODE_ADDENDUM}"
-            if isaan_mode
-            else DECODE_SYSTEM_PROMPT
-        )
+        """Reconstruct likely source text and intended meaning from poor TH <-> EN MT.
+
+        - ``source_lang="en"``: decodes confusing English (poor TH -> EN) for English readers.
+        - ``source_lang="th"``: decodes confusing Thai (poor EN -> TH) for Thai readers.
+        """
+        if source_lang == "th":
+            system_instruction = (
+                f"{DECODE_EN_TO_TH_SYSTEM_PROMPT}{ISAAN_DECODE_EN_TO_TH_ADDENDUM}"
+                if isaan_mode
+                else DECODE_EN_TO_TH_SYSTEM_PROMPT
+            )
+            target_header = "[TARGET THAI MESSAGE TO DECODE ONLY]"
+        else:
+            system_instruction = (
+                f"{DECODE_SYSTEM_PROMPT}{ISAAN_DECODE_ADDENDUM}"
+                if isaan_mode
+                else DECODE_SYSTEM_PROMPT
+            )
+            target_header = "[TARGET ENGLISH MESSAGE TO DECODE ONLY]"
+
         contents = (
-            f"{context.strip()}\n\n[TARGET ENGLISH MESSAGE TO DECODE ONLY]\n{text}"
+            f"{context.strip()}\n\n{target_header}\n{text}"
             if context and context.strip()
-            else f"[TARGET ENGLISH MESSAGE TO DECODE ONLY]\n{text}"
+            else f"{target_header}\n{text}"
         )
         effective_model, effective_thinking = self._resolve_model_and_thinking(
             model=model,
@@ -443,34 +465,41 @@ class MaiTranslator:
                 if isinstance(alt, str) and alt.strip()
             ][:2]
             return DecodeResult(
+                source_lang=source_lang,
                 looks_machine_translated=parsed.looks_machine_translated,
                 confidence=parsed.confidence,
                 likely_thai=_clean_optional_text(parsed.likely_thai),
+                likely_english=_clean_optional_text(parsed.likely_english),
                 best_reading=parsed.best_reading.strip(),
                 alternative_readings=cleaned_alts,
                 why_note=_clean_optional_text(parsed.why_note),
                 clarifying_reply_th=_clean_optional_text(parsed.clarifying_reply_th),
+                clarifying_reply_en=_clean_optional_text(parsed.clarifying_reply_en),
                 is_fallback=False,
             )
         except APIError as exc:
             logger.error(
-                "Gemini API error during decode (status=%s): %s",
+                "Gemini API error during decode (%s, status=%s): %s",
+                source_lang,
                 getattr(exc, "code", "unknown"),
                 exc,
             )
         except (ValidationError, ValueError) as exc:
             logger.error("Failed to parse Gemini structured decode output: %s", exc)
         except Exception:
-            logger.exception("Unexpected error during decode.")
+            logger.exception("Unexpected error during decode (%s).", source_lang)
 
         return DecodeResult(
+            source_lang=source_lang,
             looks_machine_translated=False,
             confidence="low",
             likely_thai=None,
+            likely_english=None,
             best_reading=text,
             alternative_readings=[],
             why_note=None,
             clarifying_reply_th=None,
+            clarifying_reply_en=None,
             is_fallback=True,
         )
 

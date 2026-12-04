@@ -1204,13 +1204,15 @@
         replyingToPrefix: "Replying to:",
         composerPlaceholderTranslate: "Type or paste Thai or English to translate…",
         composerPlaceholderExplain: "Enter a Thai or English phrase or idiom to explain…",
-        composerPlaceholderDecode: "Paste a confusing English message translated from Thai…",
+        composerPlaceholderDecode: "Paste a confusing machine-translated Thai or English message…",
         sendTranslate: "Translate",
         sendExplain: "Explain",
         sendDecode: "Decode",
         actionQuote: "↩ Quote",
         actionCopy: "Copy",
+        actionCopyWithNote: "Copy + note",
         actionCopyThaiCheckin: "Copy Thai check-in",
+        actionCopyEnCheckin: "Copy English check-in",
         actionCopied: "Copied!",
         badgeExplain: "Explain",
         badgeDecode: "Decode",
@@ -1325,13 +1327,15 @@
         replyingToPrefix: "ตอบกลับ:",
         composerPlaceholderTranslate: "พิมพ์ภาษาไทย หรือวางภาษาอังกฤษที่อยากแปล…",
         composerPlaceholderExplain: "พิมพ์คำหรือสำนวนที่อยากให้ช่วยอธิบาย…",
-        composerPlaceholderDecode: "วางข้อความภาษาอังกฤษที่ดูแปลจากภาษาไทยมาเพี้ยน…",
+        composerPlaceholderDecode: "วางข้อความภาษาไทยหรือภาษาอังกฤษที่ดูแปลเพี้ยน…",
         sendTranslate: "แปลภาษา",
         sendExplain: "อธิบาย",
         sendDecode: "แกะความหมาย",
         actionQuote: "↩ อ้างอิง",
         actionCopy: "คัดลอก",
+        actionCopyWithNote: "คัดลอกพร้อมหมายเหตุ",
         actionCopyThaiCheckin: "คัดลอกคำถามภาษาไทย",
+        actionCopyEnCheckin: "คัดลอกคำถามภาษาอังกฤษ",
         actionCopied: "คัดลอกแล้ว!",
         badgeExplain: "อธิบาย",
         badgeDecode: "แกะคำแปล",
@@ -1388,10 +1392,10 @@
             lang: "th",
           },
           {
-            label: "🔍 แกะคำแปล: \"Noi style / may / I'll be watching.\"",
-            text: "Noi style\nmay\nI'll be watching.",
+            label: "🔍 แกะคำแปล: \"ฉันเป็นผู้ชายที่บำรุงรักษาสูงเหรอ\"",
+            text: "ฉันเป็นผู้ชายที่บำรุงรักษาสูงเหรอ",
             mode: "decode",
-            lang: "en",
+            lang: "th",
           },
           {
             label: "🌾 ภาษาอีสาน: Miss you so much!",
@@ -1459,7 +1463,7 @@
       }
       // Strip appended decode/cultural metadata or fallback warning so Copy pastes clean chat text.
       return cleaned
-        .replace(/\n(?:🇹🇭\s*Likely Thai:|🔀\s*Or possibly:|💬\s*Ask in Thai:|💡\s*(?:Note|หมายเหตุ):|⚠️)[\s\S]*$/u, "")
+        .replace(/\n(?:🇹🇭\s*Likely Thai:|🇬🇧\s*น่าจะมาจากภาษาอังกฤษ:|🔀\s*(?:Or possibly:|หรืออาจจะหมายถึง:)|💬\s*(?:Ask in Thai:|ถามกลับเป็นภาษาอังกฤษ:)|💡\s*(?:Note|หมายเหตุ):|⚠️)[\s\S]*$/u, "")
         .trim();
     }
 
@@ -1925,18 +1929,44 @@
           });
           actions.appendChild(copyBtn);
 
-          if (meta && meta.clarifying_reply_th) {
-            const checkinText = meta.clarifying_reply_th;
+          if (
+            meta &&
+            meta.command === "TRANSLATE" &&
+            meta.cultural_note &&
+            !meta.is_fallback &&
+            copyable !== quotable
+          ) {
+            const copyWithNoteBtn = document.createElement("button");
+            copyWithNoteBtn.type = "button";
+            copyWithNoteBtn.className = "action-chip";
+            copyWithNoteBtn.textContent = s.actionCopyWithNote;
+            copyWithNoteBtn.addEventListener("click", async () => {
+              const ok = await copyTextToClipboard(quotable);
+              if (ok) {
+                copyWithNoteBtn.textContent = t().actionCopied;
+                setTimeout(() => {
+                  copyWithNoteBtn.textContent = t().actionCopyWithNote;
+                }, 1400);
+              }
+            });
+            actions.appendChild(copyWithNoteBtn);
+          }
+
+          if (meta && (meta.clarifying_reply_th || meta.clarifying_reply_en)) {
+            const isEnCheckin = Boolean(meta.clarifying_reply_en && !meta.clarifying_reply_th);
+            const checkinText = isEnCheckin ? meta.clarifying_reply_en : meta.clarifying_reply_th;
+            const checkinLabel = () =>
+              isEnCheckin ? t().actionCopyEnCheckin : t().actionCopyThaiCheckin;
             const checkinBtn = document.createElement("button");
             checkinBtn.type = "button";
             checkinBtn.className = "action-chip";
-            checkinBtn.textContent = s.actionCopyThaiCheckin;
+            checkinBtn.textContent = checkinLabel();
             checkinBtn.addEventListener("click", async () => {
               const ok = await copyTextToClipboard(checkinText);
               if (ok) {
                 checkinBtn.textContent = t().actionCopied;
                 setTimeout(() => {
-                  checkinBtn.textContent = t().actionCopyThaiCheckin;
+                  checkinBtn.textContent = checkinLabel();
                 }, 1400);
               }
             });

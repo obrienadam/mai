@@ -11,11 +11,13 @@ from google.genai.errors import APIError
 from app.context import ChatTurn
 from app.prompts import (
     CONTEXT_SUMMARY_SYSTEM_PROMPT,
+    DECODE_EN_TO_TH_SYSTEM_PROMPT,
     DECODE_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
     EXPLAIN_SYSTEM_PROMPT_EN,
     EXPLAIN_SYSTEM_PROMPT_TH,
     ISAAN_DECODE_ADDENDUM,
+    ISAAN_DECODE_EN_TO_TH_ADDENDUM,
     ISAAN_EN_TO_TH_ADDENDUM,
     ISAAN_EXPLAIN_ADDENDUM_EN,
     ISAAN_EXPLAIN_ADDENDUM_TH,
@@ -74,7 +76,9 @@ class TranslatorTest(parameterized.TestCase):
             EXPLAIN_SYSTEM_PROMPT_TH,
             CONTEXT_SUMMARY_SYSTEM_PROMPT,
             DECODE_SYSTEM_PROMPT,
+            DECODE_EN_TO_TH_SYSTEM_PROMPT,
             ISAAN_DECODE_ADDENDUM,
+            ISAAN_DECODE_EN_TO_TH_ADDENDUM,
             ISAAN_TH_TO_EN_ADDENDUM,
             ISAAN_EN_TO_TH_ADDENDUM,
             ISAAN_EXPLAIN_ADDENDUM_EN,
@@ -477,6 +481,40 @@ class TranslatorTest(parameterized.TestCase):
         self.assertTrue(fallback.is_fallback)
         self.assertEqual(fallback.best_reading, "may")
         self.assertEqual(fallback.confidence, "low")
+
+    def test_decode_en_to_th_for_thai_users(self) -> None:
+        self.generate_content.return_value = SimpleNamespace(
+            text=(
+                '{"looks_machine_translated": true, "confidence": "high", '
+                '"likely_thai": null, "likely_english": "Am I a high maintenance man?", '
+                '"best_reading": "เราเป็นผู้ชายเรื่องเยอะ/ดูแลยากหรือเปล่าเนี่ย", '
+                '"alternative_readings": [], '
+                '"why_note": "คำว่า high maintenance แปลว่าคนเรื่องเยอะหรือต้องการการเอาใจใส่สูง ไม่ใช่เรื่องบำรุงรักษาค่ะ", '
+                '"clarifying_reply_th": null, "clarifying_reply_en": null}'
+            )
+        )
+
+        result = asyncio.run(
+            self.translator.decode(
+                "ฉันเป็นผู้ชายที่บำรุงรักษาสูงเหรอ",
+                source_lang="th",
+                isaan_mode=True,
+                model="gemini-3.5-flash",
+                thinking_level="low",
+                use_override_thinking=True,
+            )
+        )
+
+        self.assertFalse(result.is_fallback)
+        self.assertEqual(result.source_lang, "th")
+        self.assertEqual(result.likely_english, "Am I a high maintenance man?")
+        self.assertIn("เรื่องเยอะ", result.best_reading)
+        call_kwargs = self.generate_content.await_args.kwargs
+        self.assertEqual(
+            call_kwargs["config"].system_instruction,
+            f"{DECODE_EN_TO_TH_SYSTEM_PROMPT}{ISAAN_DECODE_EN_TO_TH_ADDENDUM}",
+        )
+        self.assertIn("[TARGET THAI MESSAGE TO DECODE ONLY]", call_kwargs["contents"])
 
 
 if __name__ == "__main__":
