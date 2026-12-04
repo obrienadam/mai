@@ -11,6 +11,7 @@ from google.genai.errors import APIError
 from app.context import ChatTurn
 from app.prompts import (
     CONTEXT_SUMMARY_SYSTEM_PROMPT,
+    CONTEXT_SUMMARY_SYSTEM_PROMPT_TH,
     DECODE_EN_TO_TH_SYSTEM_PROMPT,
     DECODE_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
@@ -23,6 +24,7 @@ from app.prompts import (
     ISAAN_EXPLAIN_ADDENDUM_TH,
     ISAAN_TH_TO_EN_ADDENDUM,
     TH_TO_EN_SYSTEM_PROMPT,
+    THAI_TONE_OUTPUT_ADDENDUM,
 )
 from app.translator import (
     GeminiDecodeSchema,
@@ -75,6 +77,7 @@ class TranslatorTest(parameterized.TestCase):
             EXPLAIN_SYSTEM_PROMPT_EN,
             EXPLAIN_SYSTEM_PROMPT_TH,
             CONTEXT_SUMMARY_SYSTEM_PROMPT,
+            CONTEXT_SUMMARY_SYSTEM_PROMPT_TH,
             DECODE_SYSTEM_PROMPT,
             DECODE_EN_TO_TH_SYSTEM_PROMPT,
             ISAAN_DECODE_ADDENDUM,
@@ -515,6 +518,28 @@ class TranslatorTest(parameterized.TestCase):
             f"{DECODE_EN_TO_TH_SYSTEM_PROMPT}{ISAAN_DECODE_EN_TO_TH_ADDENDUM}",
         )
         self.assertIn("[TARGET THAI MESSAGE TO DECODE ONLY]", call_kwargs["contents"])
+
+    def test_thai_tone_and_thai_summary_prompts(self) -> None:
+        self.generate_content.return_value = SimpleNamespace(
+            text='{"translated_text": "คิดถึงนะ", "cultural_note": null, "tone": "อบอุ่นและห่วงใย"}'
+        )
+        res = asyncio.run(
+            self.translator.translate(
+                "Miss you", TranslationDirection.EN_TO_TH, tone_lang="th"
+            )
+        )
+        self.assertEqual(res.tone, "อบอุ่นและห่วงใย")
+        tr_cfg = self.generate_content.await_args.kwargs["config"]
+        self.assertTrue(tr_cfg.system_instruction.endswith(THAI_TONE_OUTPUT_ADDENDUM))
+
+        turns = [ChatTurn(sender_id="u1", sender_name="Me", text="คิดถึงนะ", timestamp=1.0)]
+        self.generate_content.return_value = SimpleNamespace(text="- คู่รักที่คุยกันอบอุ่น")
+        summary = asyncio.run(
+            self.translator.summarize_context(None, turns, summary_lang="th")
+        )
+        self.assertEqual(summary, "- คู่รักที่คุยกันอบอุ่น")
+        sum_cfg = self.generate_content.await_args.kwargs["config"]
+        self.assertEqual(sum_cfg.system_instruction, CONTEXT_SUMMARY_SYSTEM_PROMPT_TH)
 
 
 if __name__ == "__main__":

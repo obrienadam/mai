@@ -1,4 +1,4 @@
-"""FastAPI entry point and message routing API for Mai."""
+"""FastAPI entry point and Web App API for Mai."""
 
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -13,12 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
-from app.context import AdaptiveContextManager
-from app.parser import (
-    CommandType,
-    detect_translation_direction,
-    parse_incoming_message,
-)
+from app.context import AdaptiveContextManager, ChatTurn
+from app.parser import CommandType, detect_translation_direction
 from app.translator import (
     MODEL_PRESET_MAP,
     MODEL_PRESETS,
@@ -70,10 +66,6 @@ class DialectPreferenceStore:
             self.default_isaan = enabled
         return enabled
 
-    def toggle_isaan(self, chat_id: str | None = None) -> bool:
-        """Flip Isaan dialect mode for ``chat_id`` (or globally) and return new state."""
-        return self.set_isaan(not self.is_isaan_enabled(chat_id), chat_id=chat_id)
-
 
 class ModelPreferenceStore:
     """Bounded per-chat and default runtime model preset preferences."""
@@ -95,12 +87,7 @@ class ModelPreferenceStore:
         chat_id: str | None = None,
         override_preset: str | None = None,
     ) -> tuple[str | None, str, str | None, bool]:
-        """Return ``(preset_id, model, thinking_level, is_override)``.
-
-        ``is_override`` is True when the resolved config comes from an explicit
-        per-request or per-chat preset selection (or updated global preset)
-        rather than the initial startup ``.env`` defaults.
-        """
+        """Return ``(preset_id, model, thinking_level, is_override)``."""
         if override_preset is not None:
             cleaned = override_preset.strip().lower()
             preset = MODEL_PRESET_MAP.get(cleaned)
@@ -200,8 +187,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Mai Cultural WhatsApp Translator",
-    version="2.0.0",
+    title="Mai Cultural Translator",
+    version="2.1.0",
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -219,20 +206,6 @@ def verify_api_key(request: Request) -> None:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing X-API-Key header.",
         )
-
-
-class MessageRequest(BaseModel):
-    """Inbound payload for the Baileys WhatsApp bridge and command test API."""
-
-    body: str = Field(..., max_length=4000)
-    quoted_text: str | None = Field(default=None, max_length=4000)
-    is_group: bool = False
-    chat_id: str | None = Field(default=None, max_length=256)
-    sender_id: str | None = Field(default=None, max_length=256)
-    sender_name: str | None = Field(default=None, max_length=128)
-    timestamp: float | None = None
-    isaan_mode: bool | None = None
-    model_preset: str | None = None
 
 
 class WebMessageRequest(BaseModel):
@@ -272,7 +245,7 @@ class ModelSettingsRequest(BaseModel):
 
 
 class MessageResponse(BaseModel):
-    """Processed reply and routing metadata returned to the bridge or test UI."""
+    """Processed reply and routing metadata returned to the Web UI."""
 
     should_reply: bool = True
     reply_text: str | None = None
@@ -280,7 +253,6 @@ class MessageResponse(BaseModel):
     direction: TranslationDirection | None = None
     output_lang: Literal["en", "th"] | None = None
     payload: str = ""
-    used_handle: str | None = None
     cultural_note: str | None = None
     tone: str | None = None
     is_fallback: bool = False
@@ -294,154 +266,6 @@ class MessageResponse(BaseModel):
     alternative_readings: list[str] = Field(default_factory=list)
     clarifying_reply_th: str | None = None
     clarifying_reply_en: str | None = None
-
-
-def format_welcome_message() -> str:
-    """Return a concise bilingual greeting when Mai is added to a group chat."""
-    return (
-        "Hi everyone! I'm Mai — your Thai ⇄ English cultural translator.\n"
-        "สวัสดีทุกคนค่ะ ใหม่ (Mai) พร้อมช่วยแปลและอธิบายวัฒนธรรมไทย ⇄ อังกฤษนะคะ\n\n"
-        "• @Mai <text> or @ใหม่ <ข้อความ> (or swipe-reply) → Auto-translate Thai ⇄ English\n"
-        "• @Mai to thai / @Mai to en → Force target language\n"
-        "• @Mai isaan on/off or @ใหม่ อีสาน เปิด/ปิด → Toggle Isaan dialect (ภาษาอีสาน)\n"
-        "• @Mai model fast/balanced/quality → Switch translation speed vs. quality\n"
-        "• @Mai decode [text] → Unscramble confusing Thai→EN machine translations\n"
-        "• @Mai explain / @ใหม่ อธิบาย → Explain cultural nuance & idioms\n"
-        "• @Mai help / @ใหม่ ช่วย → Full command list"
-    )
-
-
-def format_help_message(output_lang: Literal["en", "th"]) -> str:
-    """Return a WhatsApp-friendly command reference in English or Thai."""
-    if output_lang == "th":
-        return (
-            "สวัสดีค่ะ ใหม่ (Mai) พร้อมช่วยแปลและอธิบายวัฒนธรรมไทย ⇄ อังกฤษนะคะ\n\n"
-            "• @ใหม่ <ข้อความ> หรือ @Mai <ข้อความ> (หรือกดตอบกลับ) — แปลอัตโนมัติ ไทย ⇄ อังกฤษ พร้อมหมายเหตุวัฒนธรรม\n"
-            "• @ใหม่ แปลเป็นไทย / @Mai to thai — ระบุให้แปลเป็นภาษาไทย\n"
-            "• @ใหม่ แปลเป็นอังกฤษ / @Mai to en — ระบุให้แปลเป็นภาษาอังกฤษ\n"
-            "• @ใหม่ อีสาน เปิด / ปิด (หรือ @Mai isaan on / off) — เปิด/ปิดโหมดแปลภาษาอีสาน\n"
-            "• @ใหม่ โมเดล เร็ว / สมดุล / คุณภาพสูง (หรือ @Mai model fast / balanced / quality) — สลับความเร็วและคุณภาพของโมเดล\n"
-            "• @Mai decode <ข้อความ> (หรือกดตอบกลับ) — แกะข้อความภาษาอังกฤษที่แปลจากภาษาไทยมาเพี้ยน\n"
-            "• @ใหม่ อธิบาย <สำนวน/ประโยค> (หรือกดตอบกลับ) — อธิบายความหมายแฝงเป็นภาษาไทย\n"
-            "• @Mai explain <คำ/ประโยค> (หรือกดตอบกลับ) — อธิบายวัฒนธรรมและน้ำเสียงเป็นภาษาอังกฤษ\n"
-            "• @ใหม่ ช่วย / @Mai help — แสดงคู่มือการใช้งานนี้"
-        )
-    return (
-        "Hi! I'm Mai — your culturally aware Thai ⇄ English WhatsApp translator.\n\n"
-        "• @Mai <text> or @ใหม่ <text> (or swipe-reply) — Auto-translate Thai ⇄ English with cultural notes\n"
-        "• @Mai to thai <text> / @Mai translate to thai <text> — Force English → Thai\n"
-        "• @Mai to en <text> / @Mai translate to en <text> — Force Thai → English\n"
-        "• @Mai isaan on / off / status (or @ใหม่ อีสาน เปิด / ปิด) — Toggle Isaan dialect (ภาษาอีสาน) translations\n"
-        "• @Mai model fast / balanced / quality / status (or @ใหม่ โมเดล) — Switch Gemini model preset\n"
-        "• @Mai decode [text] (or reply to a message) — Decode confusing Thai → English machine translations\n"
-        "• @Mai explain [phrase] (or reply to a message) — Cultural nuance & slang coaching in English\n"
-        "• @ใหม่ อธิบาย [phrase] (or reply to a message) — Cultural & idiom breakdown in Thai\n"
-        "• @Mai help / @ใหม่ ช่วย — Show this command guide"
-    )
-
-
-def format_isaan_status_message(
-    enabled: bool,
-    output_lang: Literal["en", "th"],
-    *,
-    is_status_only: bool = False,
-) -> str:
-    """Return a confirmation or status message for the Isaan dialect toggle."""
-    if output_lang == "th":
-        if is_status_only:
-            state_th = "เปิดอยู่ 🌾" if enabled else "ปิดอยู่"
-            return (
-                f"สถานะโหมดภาษาอีสานตอนนี้: {state_th}\n"
-                "พิมพ์ @ใหม่ อีสาน เปิด หรือ @ใหม่ อีสาน ปิด เพื่อสลับโหมดได้นะคะ"
-            )
-        if enabled:
-            return (
-                "เปิดโหมดภาษาอีสานเรียบร้อยแล้วเด้อ! 🌾\n"
-                "ใหม่จะช่วยแปลภาษาอีสานเป็นอังกฤษ และแปลภาษาอังกฤษเป็นภาษาอีสานให้นะคะ "
-                "พิมพ์ @ใหม่ อีสาน ปิด เพื่อกลับไปใช้ภาษากลางได้ทุกเมื่อค่ะ"
-            )
-        return (
-            "ปิดโหมดภาษาอีสานแล้วนะคะ\n"
-            "กลับมาแปลภาษาไทยกลาง ⇄ อังกฤษตามปกติค่ะ "
-            "พิมพ์ @ใหม่ อีสาน เปิด เพื่อเปิดใช้อีกครั้งได้ทุกเมื่อนะคะ"
-        )
-
-    if is_status_only:
-        state_en = "ON 🌾" if enabled else "OFF"
-        return (
-            f"Isaan dialect mode (ภาษาอีสาน) is currently {state_en}.\n"
-            "Send @Mai isaan on or @Mai isaan off to change it."
-        )
-    if enabled:
-        return (
-            "Isaan dialect mode (ภาษาอีสาน) is now ON! 🌾\n"
-            "Translations will recognize Isaan expressions and translate English into warm Isaan dialect. "
-            "Send @Mai isaan off to switch back to standard Thai."
-        )
-    return (
-        "Isaan dialect mode is now OFF.\n"
-        "Translations are back to standard Central Thai ⇄ English. "
-        "Send @Mai isaan on anytime to re-enable."
-    )
-
-
-def format_model_status_message(
-    preset_id: str | None,
-    model_name: str,
-    output_lang: Literal["en", "th"],
-    *,
-    is_status_only: bool = False,
-) -> str:
-    """Return a confirmation or status message for runtime model selection."""
-    preset = MODEL_PRESET_MAP.get(preset_id or "")
-    if output_lang == "th":
-        display = preset.label_th if preset else model_name
-        if is_status_only:
-            return (
-                f"โมเดลที่ใช้อยู่ตอนนี้: {display}\n"
-                "พิมพ์ @ใหม่ โมเดล เร็ว / สมดุล / คุณภาพสูง เพื่อสลับโมเดลได้นะคะ"
-            )
-        return (
-            f"เปลี่ยนโมเดลเป็น {display} เรียบร้อยแล้วค่ะ\n"
-            "พิมพ์ @ใหม่ โมเดล เพื่อดูสถานะหรือเปลี่ยนกลับได้ทุกเมื่อนะคะ"
-        )
-
-    display = preset.label_en if preset else model_name
-    if is_status_only:
-        return (
-            f"Current model: {display}.\n"
-            "Send @Mai model fast, balanced, or quality to switch."
-        )
-    return (
-        f"Switched model to {display}.\n"
-        "Send @Mai model fast, balanced, or quality anytime to change it."
-    )
-
-
-def _explain_hint(output_lang: Literal["en", "th"]) -> str:
-    """Return a usage hint when ``explain`` / ``อธิบาย`` has no inline or quoted text."""
-    if output_lang == "th":
-        return (
-            "กรุณาพิมพ์ข้อความหรือตอบกลับข้อความที่อยากให้ช่วยอธิบายนะคะ เช่น:\n"
-            "@Mai อธิบาย rain check"
-        )
-    return (
-        "Please include the phrase or swipe-reply to a message you'd like explained, e.g.:\n"
-        "@Mai explain กินข้าวยัง"
-    )
-
-
-def _decode_hint(output_lang: Literal["en", "th"] = "en") -> str:
-    """Return a usage hint when ``decode`` has no inline or quoted text."""
-    if output_lang == "th":
-        return (
-            "กรุณาวางข้อความที่ดูแปลเพี้ยนหรือกดตอบกลับข้อความนั้นนะคะ เช่น:\n"
-            "@ใหม่ แกะคำแปล ฉันเป็นผู้ชายที่บำรุงรักษาสูงเหรอ"
-        )
-    return (
-        "Please paste the confusing message or swipe-reply to it, e.g.:\n"
-        "@Mai decode My hair isn't long enough yet, can you not come?"
-    )
 
 
 def _detect_decode_source_lang(text: str) -> Literal["en", "th"]:
@@ -470,7 +294,7 @@ def _resolve_decode_model(
 
 
 def _format_decode_reply(result: DecodeResult) -> str:
-    """Format a structured ``DecodeResult`` into a clean WhatsApp/Web reply."""
+    """Format a structured ``DecodeResult`` into a clean Web UI reply."""
     if result.source_lang == "th":
         if result.is_fallback:
             return (
@@ -531,54 +355,6 @@ def _infer_web_speaker_name(
     return inferred_role
 
 
-def _translate_hint(output_lang: Literal["en", "th"]) -> str:
-    """Return a usage hint when a translation handle has no inline or quoted text."""
-    if output_lang == "th":
-        return (
-            "กรุณาพิมพ์ข้อความหรือตอบกลับข้อความที่ต้องการแปลนะคะ เช่น:\n"
-            "@ใหม่ How are you?\n"
-            "@ใหม่ แปล Where are you?"
-        )
-    return (
-        "Please include the text or swipe-reply to a message you'd like translated, e.g.:\n"
-        "@Mai กินข้าวยัง\n"
-        "@Mai translate คิดถึงมาก"
-    )
-
-
-async def _resolve_prompt_context(
-    context_manager: AdaptiveContextManager | None,
-    translator: MaiTranslator,
-    chat_id: str | None,
-    quoted_text: str | None,
-    payload_text: str,
-    timestamp: float | None,
-    enable_summary: bool,
-) -> str | None:
-    """Refresh Tier-2 summary if due and assemble the formatted context prompt."""
-    if context_manager is None or not chat_id:
-        return None
-
-    if enable_summary:
-        await context_manager.maybe_update_summary(
-            chat_id,
-            translator.summarize_context,
-            now=timestamp,
-        )
-
-    effective_quoted = (
-        quoted_text
-        if quoted_text and quoted_text.strip() and quoted_text.strip() != payload_text
-        else None
-    )
-    snapshot = context_manager.get_context_window(
-        chat_id,
-        now=timestamp,
-        quoted_text=effective_quoted,
-    )
-    return snapshot.format_for_prompt()
-
-
 def _resolve_model_selection(
     model_prefs: ModelPreferenceStore | None,
     chat_id: str | None,
@@ -608,434 +384,47 @@ def _resolve_model_selection(
         ) from exc
 
 
-async def process_message_text(
-    body: str,
+async def _resolve_prompt_context(
+    context_manager: AdaptiveContextManager | None,
     translator: MaiTranslator,
-    quoted_text: str | None = None,
-    is_group: bool = False,
-    context_manager: AdaptiveContextManager | None = None,
-    chat_id: str | None = None,
-    sender_id: str | None = None,
-    sender_name: str | None = None,
-    timestamp: float | None = None,
-    enable_summary: bool = True,
-    dialect_prefs: DialectPreferenceStore | None = None,
-    isaan_mode: bool | None = None,
-    model_prefs: ModelPreferenceStore | None = None,
-    model_preset: str | None = None,
-) -> MessageResponse:
-    """Run Mai's parser and translation/explanation pipeline on raw text."""
-    parsed = parse_incoming_message(
-        body,
-        quoted_text=quoted_text,
-        require_handle=is_group,
-    )
-    if parsed is None:
-        if context_manager is not None and chat_id:
-            context_manager.record_turn(
-                chat_id,
-                body,
-                sender_id=sender_id or "unknown",
-                sender_name=sender_name,
-                timestamp=timestamp,
-            )
-        return MessageResponse(should_reply=False)
+    chat_id: str | None,
+    quoted_text: str | None,
+    payload_text: str,
+    timestamp: float | None,
+    enable_summary: bool,
+    summary_lang: Literal["en", "th"] = "en",
+) -> str | None:
+    """Refresh Tier-2 summary if due and assemble the formatted context prompt."""
+    if context_manager is None or not chat_id:
+        return None
 
-    if parsed.command == CommandType.ISAAN:
-        action = parsed.isaan_action or "status"
-        is_status_only = action == "status"
-        if dialect_prefs is not None:
-            if action == "on":
-                new_enabled = dialect_prefs.set_isaan(True, chat_id=chat_id)
-            elif action == "off":
-                new_enabled = dialect_prefs.set_isaan(False, chat_id=chat_id)
-            elif action == "toggle":
-                new_enabled = dialect_prefs.toggle_isaan(chat_id=chat_id)
-            else:
-                new_enabled = dialect_prefs.is_isaan_enabled(chat_id=chat_id)
-        else:
-            if action == "on":
-                new_enabled = True
-            elif action == "off":
-                new_enabled = False
-            elif action == "toggle":
-                new_enabled = not bool(isaan_mode)
-            else:
-                new_enabled = bool(isaan_mode)
-
-        return MessageResponse(
-            should_reply=True,
-            reply_text=format_isaan_status_message(
-                new_enabled,
-                parsed.output_lang,
-                is_status_only=is_status_only,
-            ),
-            command=parsed.command,
-            direction=None,
-            output_lang=parsed.output_lang,
-            payload=parsed.payload,
-            used_handle=parsed.used_handle,
-            isaan_mode=new_enabled,
-        )
-
-    effective_isaan = (
-        isaan_mode
-        if isaan_mode is not None
-        else (
-            dialect_prefs.is_isaan_enabled(chat_id=chat_id)
-            if dialect_prefs is not None
-            else False
-        )
-    )
-
-    if parsed.command == CommandType.MODEL:
-        action = parsed.model_action or "status"
-        is_status_only = action == "status"
-        if is_status_only:
-            active_preset, active_model, _, _ = _resolve_model_selection(
-                model_prefs, chat_id=chat_id, override_preset=model_preset
-            )
-            display_model = active_model or getattr(translator, "_model", "gemini-3.5-flash-lite")
-        else:
-            if model_prefs is not None:
-                selected = model_prefs.set_preset(action, chat_id=chat_id)
-            else:
-                selected = MODEL_PRESET_MAP[action]
-            active_preset = selected.id
-            display_model = selected.model
-
-        return MessageResponse(
-            should_reply=True,
-            reply_text=format_model_status_message(
-                active_preset,
-                display_model,
-                parsed.output_lang,
-                is_status_only=is_status_only,
-            ),
-            command=parsed.command,
-            direction=None,
-            output_lang=parsed.output_lang,
-            payload=parsed.payload,
-            used_handle=parsed.used_handle,
-            isaan_mode=effective_isaan,
-            model_preset=active_preset,
-            model=display_model,
-        )
-
-    active_preset, active_model, active_thinking, is_model_override = (
-        _resolve_model_selection(
-            model_prefs,
-            chat_id=chat_id,
-            override_preset=model_preset,
-        )
-    )
-
-    if parsed.command == CommandType.HELP:
-        return MessageResponse(
-            should_reply=True,
-            reply_text=format_help_message(parsed.output_lang),
-            command=parsed.command,
-            direction=None,
-            output_lang=parsed.output_lang,
-            payload=parsed.payload,
-            used_handle=parsed.used_handle,
-            isaan_mode=effective_isaan,
-        )
-
-    if parsed.command == CommandType.EXPLAIN:
-        if not parsed.payload:
-            return MessageResponse(
-                should_reply=True,
-                reply_text=_explain_hint(parsed.output_lang),
-                command=parsed.command,
-                direction=None,
-                output_lang=parsed.output_lang,
-                payload=parsed.payload,
-                used_handle=parsed.used_handle,
-                isaan_mode=effective_isaan,
-            )
-        context_str = await _resolve_prompt_context(
-            context_manager=context_manager,
-            translator=translator,
-            chat_id=chat_id,
-            quoted_text=quoted_text,
-            payload_text=parsed.payload,
-            timestamp=timestamp,
-            enable_summary=enable_summary,
-        )
-        explain_kwargs: dict[str, object] = {}
-        if context_str is not None:
-            explain_kwargs["context"] = context_str
-        if effective_isaan:
-            explain_kwargs["isaan_mode"] = True
-        if is_model_override and active_model is not None:
-            explain_kwargs["model"] = active_model
-            explain_kwargs["thinking_level"] = active_thinking
-            explain_kwargs["use_override_thinking"] = True
-        explanation = await translator.explain(
-            parsed.payload,
-            parsed.output_lang,
-            **explain_kwargs,
-        )
-        return MessageResponse(
-            should_reply=True,
-            reply_text=explanation,
-            command=parsed.command,
-            direction=None,
-            output_lang=parsed.output_lang,
-            payload=parsed.payload,
-            used_handle=parsed.used_handle,
-            isaan_mode=effective_isaan,
-            model_preset=active_preset,
-            model=active_model,
-        )
-
-    if parsed.command == CommandType.DECODE:
-        if not parsed.payload:
-            return MessageResponse(
-                should_reply=True,
-                reply_text=_decode_hint(parsed.output_lang),
-                command=parsed.command,
-                direction=None,
-                output_lang=parsed.output_lang,
-                payload=parsed.payload,
-                used_handle=parsed.used_handle,
-                isaan_mode=effective_isaan,
-            )
-        decode_source_lang = _detect_decode_source_lang(parsed.payload)
-        context_str = await _resolve_prompt_context(
-            context_manager=context_manager,
-            translator=translator,
-            chat_id=chat_id,
-            quoted_text=quoted_text,
-            payload_text=parsed.payload,
-            timestamp=timestamp,
-            enable_summary=enable_summary,
-        )
-        decode_preset, decode_model, decode_thinking = _resolve_decode_model(
-            active_preset, active_model, active_thinking
-        )
-        decode_kwargs: dict[str, object] = {
-            "source_lang": decode_source_lang,
-            "model": decode_model,
-            "thinking_level": decode_thinking,
-            "use_override_thinking": True,
-        }
-        if context_str is not None:
-            decode_kwargs["context"] = context_str
-        if effective_isaan:
-            decode_kwargs["isaan_mode"] = True
-        decode_result = await translator.decode(parsed.payload, **decode_kwargs)
-
-        if context_manager is not None and chat_id:
-            decoded_note = (
-                f"[decoded: {decode_result.best_reading}]"
-                if (
-                    not decode_result.is_fallback
-                    and decode_result.looks_machine_translated
-                    and decode_result.confidence == "high"
+    if enable_summary:
+        async def _summarize(
+            existing_summary: str | None, turns: list[ChatTurn]
+        ) -> str | None:
+            if summary_lang == "th":
+                return await translator.summarize_context(
+                    existing_summary, turns, summary_lang="th"
                 )
-                else None
-            )
-            if parsed.from_quote:
-                if decoded_note:
-                    context_manager.attach_translation(
-                        chat_id, parsed.payload, decoded_note
-                    )
-            else:
-                context_manager.record_turn(
-                    chat_id,
-                    parsed.payload,
-                    sender_id=sender_id or "unknown",
-                    sender_name=sender_name,
-                    timestamp=timestamp,
-                    translated_text=decoded_note,
-                )
+            return await translator.summarize_context(existing_summary, turns)
 
-        return MessageResponse(
-            should_reply=True,
-            reply_text=_format_decode_reply(decode_result),
-            command=parsed.command,
-            direction=None,
-            output_lang=decode_source_lang,
-            payload=parsed.payload,
-            used_handle=parsed.used_handle,
-            cultural_note=decode_result.why_note,
-            is_fallback=decode_result.is_fallback,
-            isaan_mode=effective_isaan,
-            model_preset=decode_preset,
-            model=decode_model,
-            decode_confidence=decode_result.confidence,
-            looks_machine_translated=decode_result.looks_machine_translated,
-            likely_thai=decode_result.likely_thai,
-            likely_english=decode_result.likely_english,
-            alternative_readings=decode_result.alternative_readings,
-            clarifying_reply_th=decode_result.clarifying_reply_th,
-            clarifying_reply_en=decode_result.clarifying_reply_en,
+        await context_manager.maybe_update_summary(
+            chat_id,
+            _summarize,
+            now=timestamp,
         )
 
-    if not parsed.payload:
-        return MessageResponse(
-            should_reply=True,
-            reply_text=_translate_hint(parsed.output_lang),
-            command=parsed.command,
-            direction=parsed.direction,
-            output_lang=parsed.output_lang,
-            payload=parsed.payload,
-            used_handle=parsed.used_handle,
-            isaan_mode=effective_isaan,
-        )
-
-    assert parsed.direction is not None
-    context_str = await _resolve_prompt_context(
-        context_manager=context_manager,
-        translator=translator,
-        chat_id=chat_id,
-        quoted_text=quoted_text,
-        payload_text=parsed.payload,
-        timestamp=timestamp,
-        enable_summary=enable_summary,
+    effective_quoted = (
+        quoted_text
+        if quoted_text and quoted_text.strip() and quoted_text.strip() != payload_text
+        else None
     )
-    translate_kwargs: dict[str, object] = {}
-    if context_str is not None:
-        translate_kwargs["context"] = context_str
-        translate_kwargs["sender_name"] = sender_name
-    if effective_isaan:
-        translate_kwargs["isaan_mode"] = True
-    if is_model_override and active_model is not None:
-        translate_kwargs["model"] = active_model
-        translate_kwargs["thinking_level"] = active_thinking
-        translate_kwargs["use_override_thinking"] = True
-    result = await translator.translate(
-        parsed.payload,
-        parsed.direction,
-        **translate_kwargs,
+    snapshot = context_manager.get_context_window(
+        chat_id,
+        now=timestamp,
+        quoted_text=effective_quoted,
     )
-
-    if context_manager is not None and chat_id:
-        translated = result.translated_text if not result.is_fallback else None
-        if parsed.from_quote:
-            if translated:
-                context_manager.attach_translation(chat_id, parsed.payload, translated)
-        else:
-            context_manager.record_turn(
-                chat_id,
-                parsed.payload,
-                sender_id=sender_id or "unknown",
-                sender_name=sender_name,
-                timestamp=timestamp,
-                translated_text=translated,
-            )
-
-    outbound_text = result.translated_text
-
-    if result.is_fallback:
-        fallback_note = (
-            "\n⚠️ Translation temporarily unavailable — original message shown above."
-            if parsed.direction == TranslationDirection.TH_TO_EN
-            else "\n⚠️ ระบบแปลภาษาขัดข้องชั่วคราว — แสดงข้อความต้นฉบับด้านบนนะคะ"
-        )
-        outbound_text = f"{outbound_text}{fallback_note}"
-    elif result.cultural_note:
-        note_prefix = (
-            "💡 Note:"
-            if parsed.direction == TranslationDirection.TH_TO_EN
-            else "💡 หมายเหตุ:"
-        )
-        outbound_text = f"{outbound_text}\n{note_prefix} {result.cultural_note}"
-
-    return MessageResponse(
-        should_reply=True,
-        reply_text=outbound_text,
-        command=parsed.command,
-        direction=parsed.direction,
-        output_lang=parsed.output_lang,
-        payload=parsed.payload,
-        used_handle=parsed.used_handle,
-        cultural_note=result.cultural_note,
-        tone=result.tone,
-        is_fallback=result.is_fallback,
-        isaan_mode=effective_isaan,
-        model_preset=active_preset,
-        model=active_model,
-    )
-
-
-@app.get("/")
-async def test_console() -> FileResponse:
-    """Serve the self-contained manual testing web UI."""
-    return FileResponse(STATIC_DIR / "index.html")
-
-
-@app.get("/favicon.ico")
-async def favicon() -> FileResponse:
-    """Serve the Mai icon for browser tabs."""
-    return FileResponse(STATIC_DIR / "mai-icon.svg", media_type="image/svg+xml")
-
-
-@app.get("/health")
-async def health_check() -> dict[str, str]:
-    """Liveness probe endpoint."""
-    return {"status": "ok", "service": "mai-translator"}
-
-
-@app.get("/api/welcome", dependencies=[Depends(verify_api_key)])
-async def get_welcome_message() -> dict[str, str]:
-    """Return the bilingual group welcome message for the WhatsApp bridge."""
-    return {"welcome_text": format_welcome_message()}
-
-
-async def _handle_message_api(
-    payload: MessageRequest,
-    request: Request,
-) -> MessageResponse:
-    """Shared handler for ``/api/message`` and ``/api/test``."""
-    if not payload.body.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Message body must not be empty.",
-        )
-    translator: MaiTranslator = request.app.state.translator
-    context_manager: AdaptiveContextManager | None = getattr(
-        request.app.state, "context_manager", None
-    )
-    dialect_prefs: DialectPreferenceStore | None = getattr(
-        request.app.state, "dialect_prefs", None
-    )
-    model_prefs: ModelPreferenceStore | None = getattr(
-        request.app.state, "model_prefs", None
-    )
-    settings = getattr(request.app.state, "settings", None)
-    enable_summary = settings.context_enable_summary if settings else True
-    return await process_message_text(
-        payload.body,
-        translator,
-        quoted_text=payload.quoted_text,
-        is_group=payload.is_group,
-        context_manager=context_manager,
-        chat_id=payload.chat_id,
-        sender_id=payload.sender_id,
-        sender_name=payload.sender_name,
-        timestamp=payload.timestamp,
-        enable_summary=enable_summary,
-        dialect_prefs=dialect_prefs,
-        isaan_mode=payload.isaan_mode,
-        model_prefs=model_prefs,
-        model_preset=payload.model_preset,
-    )
-
-
-@app.post(
-    "/api/message",
-    response_model=MessageResponse,
-    dependencies=[Depends(verify_api_key)],
-)
-async def bridge_message(
-    payload: MessageRequest,
-    request: Request,
-) -> MessageResponse:
-    """Process an inbound WhatsApp message forwarded by the Baileys bridge."""
-    return await _handle_message_api(payload, request)
+    return snapshot.format_for_prompt()
 
 
 async def process_web_message(
@@ -1046,16 +435,21 @@ async def process_web_message(
     enable_summary: bool = True,
     model_prefs: ModelPreferenceStore | None = None,
 ) -> MessageResponse:
-    """Process a structured, menu-driven Web UI request without chat command parsing."""
+    """Process a structured, menu-driven Web UI request."""
     inline_text = payload.text.strip()
     cleaned_quote = (payload.quoted_text or "").strip()
     effective_text = inline_text or cleaned_quote
     from_quote = not inline_text and bool(cleaned_quote)
 
     if not effective_text:
+        empty_detail = (
+            "กรุณาพิมพ์ข้อความหรือวางข้อความอ้างอิงนะคะ"
+            if payload.ui_lang == "th"
+            else "Please enter text or quote a message."
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please enter text or quote a message.",
+            detail=empty_detail,
         )
 
     effective_isaan = (
@@ -1106,6 +500,7 @@ async def process_web_message(
             payload_text=effective_text,
             timestamp=payload.timestamp,
             enable_summary=enable_summary,
+            summary_lang=payload.ui_lang,
         )
         explain_kwargs: dict[str, object] = {}
         if context_str is not None:
@@ -1143,6 +538,7 @@ async def process_web_message(
             payload_text=effective_text,
             timestamp=payload.timestamp,
             enable_summary=enable_summary,
+            summary_lang=payload.ui_lang,
         )
         decode_preset, decode_model, decode_thinking = _resolve_decode_model(
             active_preset, active_model, active_thinking
@@ -1236,6 +632,7 @@ async def process_web_message(
         payload_text=effective_text,
         timestamp=payload.timestamp,
         enable_summary=enable_summary,
+        summary_lang=payload.ui_lang,
     )
     translate_kwargs: dict[str, object] = {}
     if context_str is not None:
@@ -1243,6 +640,8 @@ async def process_web_message(
         translate_kwargs["sender_name"] = inferred_speaker
     if effective_isaan:
         translate_kwargs["isaan_mode"] = True
+    if payload.ui_lang == "th":
+        translate_kwargs["tone_lang"] = "th"
     if is_model_override and active_model is not None:
         translate_kwargs["model"] = active_model
         translate_kwargs["thinking_level"] = active_thinking
@@ -1303,6 +702,24 @@ async def process_web_message(
     )
 
 
+@app.get("/")
+async def web_console() -> FileResponse:
+    """Serve the self-contained Mai Web UI."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/favicon.ico")
+async def favicon() -> FileResponse:
+    """Serve the Mai icon for browser tabs."""
+    return FileResponse(STATIC_DIR / "mai-icon.svg", media_type="image/svg+xml")
+
+
+@app.get("/health")
+async def health_check() -> dict[str, str]:
+    """Liveness probe endpoint."""
+    return {"status": "ok", "service": "mai-translator"}
+
+
 @app.post(
     "/api/web",
     response_model=MessageResponse,
@@ -1333,19 +750,6 @@ async def web_app_message(
         enable_summary=enable_summary,
         model_prefs=model_prefs,
     )
-
-
-@app.post(
-    "/api/test",
-    response_model=MessageResponse,
-    dependencies=[Depends(verify_api_key)],
-)
-async def manual_test_message(
-    payload: MessageRequest,
-    request: Request,
-) -> MessageResponse:
-    """Process a command-format message for testing WhatsApp routing."""
-    return await _handle_message_api(payload, request)
 
 
 @app.get("/api/dialect", dependencies=[Depends(verify_api_key)])
@@ -1472,5 +876,5 @@ async def reset_context(
     )
     chat_id = payload.chat_id if payload is not None else None
     if context_manager is not None:
-        context_manager.clear(chat_id=chat_id)
-    return {"status": "ok", "cleared_chat_id": chat_id}
+        context_manager.clear(chat_id)
+    return {"status": "ok", "chat_id": chat_id}

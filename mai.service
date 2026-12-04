@@ -1,10 +1,10 @@
-# Systemd service unit for Mai WhatsApp Translation Proxy
+# Systemd service unit for Mai Cultural Translator
 #
 # Customize User, Group, WorkingDirectory, ExecStart, and EnvironmentFile
 # to match your home server paths before installing to /etc/systemd/system/mai.service.
 
 [Unit]
-Description=Mai — Bi-Directional Thai/English WhatsApp Translation Proxy
+Description=Mai — Bi-Directional Thai/English Cultural Translator
 After=network-online.target
 Wants=network-online.target
 

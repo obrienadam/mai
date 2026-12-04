@@ -33,7 +33,7 @@ THAI_CHAR_RE = re.compile(r"[\u0E00-\u0E7F]")
 
 
 class ChatTurn(BaseModel):
-    """A single recorded message turn within a WhatsApp chat."""
+    """A single recorded message turn within a chat session."""
 
     sender_id: str
     sender_name: str | None = None

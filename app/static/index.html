@@ -1201,6 +1201,8 @@
         quoteTrayLabel: "Replying to:",
         quotePlaceholder: "Paste the message you're replying to for extra context…",
         quoteBtn: "Quote",
+        quoteBtnTitle: "Attach a message you are replying to for context",
+        quoteCloseTitle: "Close quote",
         replyingToPrefix: "Replying to:",
         composerPlaceholderTranslate: "Type or paste Thai or English to translate…",
         composerPlaceholderExplain: "Enter a Thai or English phrase or idiom to explain…",
@@ -1324,6 +1326,8 @@
         quoteTrayLabel: "ตอบกลับข้อความ:",
         quotePlaceholder: "วางข้อความที่กำลังตอบกลับ เพื่อให้ใหม่เข้าใจบริบทมากขึ้น…",
         quoteBtn: "อ้างอิง",
+        quoteBtnTitle: "แนบข้อความที่กำลังตอบกลับเพื่อให้ใหม่เข้าใจบริบทมากขึ้น",
+        quoteCloseTitle: "ปิดการอ้างอิง",
         replyingToPrefix: "ตอบกลับ:",
         composerPlaceholderTranslate: "พิมพ์ภาษาไทย หรือวางภาษาอังกฤษที่อยากแปล…",
         composerPlaceholderExplain: "พิมพ์คำหรือสำนวนที่อยากให้ช่วยอธิบาย…",
@@ -1616,7 +1620,11 @@
 
       quoteTrayLabel.textContent = s.quoteTrayLabel;
       quotedInput.placeholder = s.quotePlaceholder;
+      quotedInput.setAttribute("aria-label", s.quoteTrayLabel);
       quoteToggleText.textContent = s.quoteBtn;
+      quoteToggleBtn.title = s.quoteBtnTitle;
+      clearQuoteBtn.title = s.quoteCloseTitle;
+      clearQuoteBtn.setAttribute("aria-label", s.quoteCloseTitle);
 
       if (lastHealthStatus === "ok") {
         healthText.textContent = s.healthOnline;
@@ -1993,7 +2001,7 @@
           meta.direction === "TH_TO_EN" ? { text: s.badgeThToEn, cls: "badge" } : null,
           meta.direction === "EN_TO_TH" ? { text: s.badgeEnToTh, cls: "badge" } : null,
           meta.isaan_mode ? { text: s.badgeIsaan, cls: "badge isaan" } : null,
-          uiLang === "en" && meta.tone ? { text: meta.tone, cls: "badge" } : null,
+          meta.tone ? { text: meta.tone, cls: "badge" } : null,
           meta.is_fallback ? { text: s.badgeFallback, cls: "badge fallback" } : null,
         ].filter(Boolean);
 

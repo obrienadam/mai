@@ -1,3 +1,3 @@
-"""Mai — Culturally aware bi-directional Thai ⇄ English WhatsApp translation proxy."""
+"""Mai — Culturally aware bi-directional Thai ⇄ English translator."""
 
 __version__ = "1.0.0"

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app.context import ChatTurn, format_turn_line
 from app.prompts import (
     CONTEXT_SUMMARY_SYSTEM_PROMPT,
+    CONTEXT_SUMMARY_SYSTEM_PROMPT_TH,
     DECODE_EN_TO_TH_SYSTEM_PROMPT,
     DECODE_SYSTEM_PROMPT,
     EN_TO_TH_SYSTEM_PROMPT,
@@ -25,6 +26,7 @@ from app.prompts import (
     ISAAN_EXPLAIN_ADDENDUM_TH,
     ISAAN_TH_TO_EN_ADDENDUM,
     TH_TO_EN_SYSTEM_PROMPT,
+    THAI_TONE_OUTPUT_ADDENDUM,
 )
 
 logger = logging.getLogger(__name__)
@@ -95,7 +97,7 @@ class GeminiTranslationSchema(BaseModel):
 
 
 class TranslationResult(BaseModel):
-    """Final translation result returned to the WhatsApp relay handler."""
+    """Final translation result returned to the API handler."""
 
     translated_text: str
     cultural_note: str | None = None
@@ -232,6 +234,7 @@ class MaiTranslator:
         context: str | None = None,
         sender_name: str | None = None,
         isaan_mode: bool = False,
+        tone_lang: Literal["en", "th"] = "en",
         model: str | None = None,
         thinking_level: str | None = None,
         use_override_thinking: bool = False,
@@ -256,6 +259,8 @@ class MaiTranslator:
                 if isaan_mode
                 else EN_TO_TH_SYSTEM_PROMPT
             )
+        if tone_lang == "th":
+            system_instruction = f"{system_instruction}{THAI_TONE_OUTPUT_ADDENDUM}"
         contents = format_contextual_input(
             text,
             context=context,
@@ -507,6 +512,8 @@ class MaiTranslator:
         self,
         existing_summary: str | None,
         turns: list[ChatTurn],
+        *,
+        summary_lang: Literal["en", "th"] = "en",
     ) -> str | None:
         """Compress recent turns into a compact Tier-2 relationship/topic profile."""
         if not turns:
@@ -519,10 +526,15 @@ class MaiTranslator:
             parts.append(f"[EXISTING SUMMARY]\n{existing_summary.strip()}")
         parts.append("[RECENT TURNS]\n" + "\n".join(turn_lines))
         contents = "\n\n".join(parts)
+        system_instruction = (
+            CONTEXT_SUMMARY_SYSTEM_PROMPT_TH
+            if summary_lang == "th"
+            else CONTEXT_SUMMARY_SYSTEM_PROMPT
+        )
 
         try:
             config_kwargs: dict[str, object] = {
-                "system_instruction": CONTEXT_SUMMARY_SYSTEM_PROMPT,
+                "system_instruction": system_instruction,
                 "temperature": 0.2,
             }
             if self._thinking_config is not None:
