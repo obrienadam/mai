@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
   <title>Mai — Cultural and Contextually Aware Translator</title>
   <link rel="icon" type="image/svg+xml" href="/static/mai-icon.svg" />
   <style>
@@ -64,7 +64,7 @@
       width: 100%;
       max-width: 900px;
       height: calc(100vh - 32px);
-      min-height: 600px;
+      min-height: min(600px, calc(100vh - 32px));
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 20px;
@@ -84,6 +84,7 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
 
     .brand-group {
@@ -245,6 +246,7 @@
       gap: 10px;
       align-items: center;
       justify-content: space-between;
+      flex-shrink: 0;
     }
 
     .menu-left,
@@ -418,6 +420,7 @@
       overflow-y: auto;
       gap: 10px;
       flex-direction: column;
+      flex-shrink: 0;
     }
 
     .context-drawer.open {
@@ -788,6 +791,7 @@
       padding: 8px 16px;
       background: var(--brand-soft);
       border-top: 1px solid var(--brand-soft-border);
+      flex-shrink: 0;
     }
 
     .quote-tray.open {
@@ -840,6 +844,7 @@
       display: flex;
       gap: 9px;
       align-items: flex-end;
+      flex-shrink: 0;
     }
 
     .quote-toggle-btn {
@@ -918,21 +923,8 @@
     }
 
     @media (max-width: 680px) {
-      body {
-        padding: 0;
-        min-height: 100vh;
-        min-height: 100dvh;
-      }
-      .app-shell {
-        height: 100vh;
-        height: 100dvh;
-        min-height: 0;
-        border-radius: 0;
-        border: none;
-        box-shadow: none;
-      }
       header {
-        padding: 9px 12px;
+        padding: max(9px, env(safe-area-inset-top)) 12px 9px;
         gap: 8px;
       }
       .brand-logo-img {
@@ -990,15 +982,6 @@
       .msg-row.mai .bubble-actions {
         padding-left: 33px;
       }
-      .composer {
-        padding: 8px 10px max(10px, env(safe-area-inset-bottom));
-        gap: 7px;
-      }
-      textarea,
-      .quoted-input,
-      .menu-select {
-        font-size: 16px;
-      }
       .quote-toggle-btn {
         padding: 0 10px;
       }
@@ -1007,6 +990,95 @@
       }
       .send-btn {
         padding: 0 15px;
+      }
+    }
+
+    @media (max-width: 680px), (max-height: 540px) and (pointer: coarse) {
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        padding: 0;
+        min-height: 0;
+      }
+      .app-shell {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: var(--vv-offset-top, 0px);
+        bottom: var(--vv-bottom, 0px);
+        height: auto;
+        width: 100%;
+        max-width: none;
+        min-height: 0;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+      }
+      .composer {
+        padding: 8px max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+        gap: 7px;
+      }
+      textarea,
+      .quoted-input,
+      .menu-select {
+        font-size: 16px;
+      }
+      html.keyboard-open header {
+        padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+        gap: 6px;
+      }
+      html.keyboard-open .brand-logo-img {
+        height: 24px;
+      }
+      html.keyboard-open .menu-bar {
+        padding: 5px 10px;
+        gap: 6px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      html.keyboard-open .menu-bar::-webkit-scrollbar {
+        display: none;
+      }
+      html.keyboard-open .menu-left,
+      html.keyboard-open .menu-right {
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+        gap: 6px;
+      }
+      html.keyboard-open .select-group,
+      html.keyboard-open .switch-toggle {
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      html.keyboard-open .context-drawer {
+        max-height: 110px;
+      }
+      html.keyboard-open .quote-tray {
+        padding: 6px 10px;
+      }
+      html.keyboard-open .composer {
+        padding-top: 6px;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+      }
+      html.keyboard-open textarea {
+        min-height: 40px;
+        max-height: 96px;
+        padding: 8px 11px;
+      }
+      html.keyboard-open .quote-toggle-btn,
+      html.keyboard-open .send-btn {
+        height: 40px;
+      }
+      html.keyboard-compact .menu-bar {
+        display: none;
+      }
+      html.keyboard-ultra-compact header {
+        display: none;
       }
     }
   </style>
@@ -1550,6 +1622,11 @@
     const input = document.getElementById("message-input");
     const sendBtn = document.getElementById("send-btn");
 
+    const mobileViewportMq = window.matchMedia(
+      "(max-width: 680px), (max-height: 540px) and (pointer: coarse)"
+    );
+    const finePointerMq = window.matchMedia("(hover: hover) and (pointer: fine)");
+
     function t() {
       return I18N[uiLang] || I18N.en;
     }
@@ -2076,8 +2153,124 @@
         appendMessage("mai", `${t().errorPrefix} ${err.message}`, null, true);
       } finally {
         sendBtn.disabled = false;
-        input.focus();
+        if (finePointerMq.matches) {
+          input.focus();
+        }
       }
+    }
+
+    // Mobile virtual keyboard & VisualViewport layout synchronization.
+    // Keeps the composer pinned cleanly above the soft keyboard across Android Chrome
+    // (native interactive-widget=resizes-content via top:0/bottom:0), iOS Safari,
+    // and in-app WebViews (via visualViewport top/bottom offsets).
+    let viewportSyncRaf = 0;
+    let viewportSyncTimers = [];
+    let maxViewportHeight = 0;
+    let lastViewportWidth = 0;
+    let lastSyncedHeight = 0;
+    let wasKeyboardOpen = false;
+
+    function isComposerInputFocused() {
+      const active = document.activeElement;
+      return active === input || active === quotedInput;
+    }
+
+    function clearViewportTimers() {
+      for (const timerId of viewportSyncTimers) {
+        clearTimeout(timerId);
+      }
+      viewportSyncTimers = [];
+    }
+
+    function resetMobileViewportStyles() {
+      const root = document.documentElement;
+      root.style.removeProperty("--vv-offset-top");
+      root.style.removeProperty("--vv-bottom");
+      root.classList.remove("keyboard-open", "keyboard-compact", "keyboard-ultra-compact");
+      wasKeyboardOpen = false;
+      lastSyncedHeight = 0;
+    }
+
+    function syncMobileViewport() {
+      viewportSyncRaf = 0;
+      const root = document.documentElement;
+
+      if (!mobileViewportMq.matches) {
+        resetMobileViewportStyles();
+        return;
+      }
+
+      const vv = window.visualViewport;
+      const width = vv ? vv.width : window.innerWidth;
+      const height = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? Math.max(0, vv.offsetTop) : 0;
+      const scale = vv ? vv.scale : 1;
+
+      // Avoid fighting user pinch-zoom.
+      if (scale > 1.05) {
+        root.style.setProperty("--vv-offset-top", "0px");
+        root.style.setProperty("--vv-bottom", "0px");
+        return;
+      }
+
+      // Reset baseline height when orientation or viewport width changes.
+      if (!lastViewportWidth || Math.abs(width - lastViewportWidth) > 40) {
+        lastViewportWidth = width;
+        maxViewportHeight = Math.max(height, window.innerHeight);
+      } else {
+        maxViewportHeight = Math.max(maxViewportHeight, height, window.innerHeight);
+      }
+
+      // When Android Chrome resizes the layout viewport natively (interactive-widget=resizes-content),
+      // innerHeight === vv.height and offsetTop === 0 -> top: 0px, bottom: 0px (100% native inset: 0).
+      // When iOS Safari / WebViews only resize visualViewport, bottomOffset lifts .app-shell above the keyboard.
+      const layoutHeight = window.innerHeight;
+      const bottomOffset = Math.max(0, layoutHeight - height - offsetTop);
+      root.style.setProperty("--vv-offset-top", `${offsetTop}px`);
+      root.style.setProperty("--vv-bottom", `${bottomOffset}px`);
+
+      const heightDelta = maxViewportHeight - height;
+      const layoutDelta = layoutHeight - height;
+      const activeTag = document.activeElement ? document.activeElement.tagName : "";
+      const keyboardOpen =
+        (isComposerInputFocused() &&
+          (heightDelta > 100 || layoutDelta > 100 || height < 360)) ||
+        (activeTag !== "SELECT" && layoutDelta > 130);
+
+      root.classList.toggle("keyboard-open", keyboardOpen);
+      root.classList.toggle("keyboard-compact", keyboardOpen && height < 300);
+      root.classList.toggle("keyboard-ultra-compact", keyboardOpen && height < 210);
+
+      if (keyboardOpen && (!wasKeyboardOpen || (lastSyncedHeight && height < lastSyncedHeight - 10))) {
+        transcript.scrollTop = transcript.scrollHeight;
+      } else if (!keyboardOpen && wasKeyboardOpen && window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+
+      wasKeyboardOpen = keyboardOpen;
+      lastSyncedHeight = height;
+    }
+
+    function scheduleViewportSync() {
+      if (viewportSyncRaf) return;
+      viewportSyncRaf = window.requestAnimationFrame(syncMobileViewport);
+    }
+
+    function scheduleSettledViewportSync() {
+      clearViewportTimers();
+      scheduleViewportSync();
+      // iOS Safari & WebView keyboard animations often settle 100-350ms after focus/blur.
+      viewportSyncTimers.push(setTimeout(scheduleViewportSync, 120));
+      viewportSyncTimers.push(setTimeout(scheduleViewportSync, 320));
+    }
+
+    function handleMobileComposerFocus() {
+      if (mobileViewportMq.matches && contextDrawer.classList.contains("open")) {
+        contextDrawer.classList.remove("open");
+        memoryPillBtn.classList.remove("active");
+        memoryPillBtn.setAttribute("aria-expanded", "false");
+      }
+      scheduleSettledViewportSync();
     }
 
     for (const btn of langButtons) {
@@ -2129,7 +2322,23 @@
 
     input.addEventListener("input", () => {
       input.style.height = "auto";
-      input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+      const maxH = document.documentElement.classList.contains("keyboard-open") ? 96 : 140;
+      input.style.height = `${Math.min(input.scrollHeight, maxH)}px`;
+    });
+
+    input.addEventListener("focus", handleMobileComposerFocus);
+    input.addEventListener("blur", scheduleSettledViewportSync);
+    quotedInput.addEventListener("focus", handleMobileComposerFocus);
+    quotedInput.addEventListener("blur", scheduleSettledViewportSync);
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", scheduleViewportSync);
+      window.visualViewport.addEventListener("scroll", scheduleViewportSync);
+    }
+    window.addEventListener("resize", scheduleViewportSync);
+    window.addEventListener("orientationchange", () => {
+      lastViewportWidth = 0;
+      scheduleSettledViewportSync();
     });
 
     memoryPillBtn.addEventListener("click", () => {
@@ -2153,6 +2362,7 @@
     });
 
     applyTranslations();
+    syncMobileViewport();
     refreshHealth();
     refreshDialectSettings();
     refreshModelSettings();

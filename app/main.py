@@ -705,7 +705,10 @@ async def process_web_message(
 @app.get("/")
 async def web_console() -> FileResponse:
     """Serve the self-contained Mai Web UI."""
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(
+        STATIC_DIR / "index.html",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/favicon.ico")
