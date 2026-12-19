@@ -702,7 +702,7 @@ async def process_web_message(
     )
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 async def web_console() -> FileResponse:
     """Serve the self-contained Mai Web UI."""
     return FileResponse(
